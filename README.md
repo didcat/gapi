@@ -4,7 +4,7 @@ gapi is the shared HTTP API for didcat applications. It requires Go 1.25 or newe
 
 ## Run
 
-With a local `.env`, use `make run`. Put `PORT` and `DATABASE_URL` in the production section and `GAPI_TEST_DATABASE_URL` in the testing section for `make integration`. Single-quote PostgreSQL URLs. Exported environment variables take precedence, so you can also supply the URL directly.
+On a fresh checkout, copy `.env.example` to `.env`, set the database URLs, and run `make run`. Put `PORT` and `DATABASE_URL` in the production section and `GAPI_TEST_DATABASE_URL` in the testing section for `make integration`. Single-quote PostgreSQL URLs. Exported environment variables take precedence, so you can also supply the URL directly.
 
 ```sh
 DATABASE_URL=postgresql://localhost/gapi make run
