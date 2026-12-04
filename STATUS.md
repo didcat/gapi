@@ -8,7 +8,8 @@ The active work covers the eleven current items in TODO section 1. Acceptance re
 2. Open and verify the PostgreSQL pool. Exercise connection reuse, limits and cancellation against a disposable PostgreSQL instance.
 3. Add the versioned probe routes, shared JSON responses and request validation. Test the HTTP contract and database availability transitions.
 4. Apply the browser origin and preflight rules to the routes. Test allowed origins and rejection boundaries.
-5. Wire the service command, startup and bounded shutdown. Test the process lifecycle and run the full Go verification gate.
+5. Implement bounded HTTP shutdown and test active request draining.
+6. Wire the service command and local build, run and verification entry points. Exercise the real process and run the full Go verification gate.
 
 ## Decisions
 
@@ -20,4 +21,6 @@ The module and environment loader are ready for human validation. `DATABASE_URL`
 
 The pool opens only after a successful ping. Configuration and pool tests, vet and module verification passed. The tagged integration test against disposable PostgreSQL 18.7 verified a timed-out acquisition at capacity and reuse of the same server connection after release.
 
-Next, implement the versioned probes and HTTP response and validation contracts.
+The route tests and package vet passed. `GET /v1/health` returns process liveness. `GET /v1/ready` pings PostgreSQL with the request context and a two-second limit. Both support HEAD, reject bodies and query parameters, and use a JSON data or error envelope. The tests cover readiness failure and recovery with an injected dependency. Live process verification follows command integration.
+
+Next, apply and test the didcat CORS policy.

@@ -1,0 +1,115 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestProbes(t *testing.T) {
+	var calls int
+	var available bool
+
+	handler := New(func(ctx context.Context) error {
+		calls++
+
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > readyTimeout {
+			t.Fatal("readiness check needs a bounded deadline")
+		}
+
+		if !available {
+			return errors.New("private database details")
+		}
+
+		return nil
+	})
+
+	for _, tc := range []struct {
+		path      string
+		available bool
+		status    int
+		body      string
+		calls     int
+	}{
+		{"/v1/health", false, 200, `{"data":{"status":"ok"}}`, 0},
+		{"/v1/ready", false, 503, `{"error":{"code":"not_ready","message":"Service is unavailable."}}`, 1},
+		{"/v1/ready", true, 200, `{"data":{"status":"ready"}}`, 2},
+	} {
+		available = tc.available
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+
+		if w.Code != tc.status || strings.TrimSpace(w.Body.String()) != tc.body || calls != tc.calls {
+			t.Fatalf("%s: got %d %s after %d checks", tc.path, w.Code, w.Body, calls)
+		}
+
+		if w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: unexpected headers %v", tc.path, w.Header())
+		}
+	}
+}
+
+func TestRouteErrors(t *testing.T) {
+	handler := New(func(context.Context) error {
+		t.Fatal("invalid request reached PostgreSQL")
+		return nil
+	})
+
+	for _, tc := range []struct {
+		method, path string
+		body         io.Reader
+		status       int
+		code         string
+	}{
+		{"GET", "/health", nil, 404, "not_found"},
+		{"GET", "/v1/missing", nil, 404, "not_found"},
+		{"POST", "/v1/ready", nil, 405, "method_not_allowed"},
+		{"GET", "/v1/ready?probe=1", nil, 400, "invalid_request"},
+		{"GET", "/v1/ready", strings.NewReader("unexpected"), 400, "invalid_request"},
+		{"GET", "/v1/ready", io.LimitReader(strings.NewReader("stream"), 5), 400, "invalid_request"},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, tc.body)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+
+		var body response
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+
+		if w.Code != tc.status || body.Data != nil || body.Error == nil || body.Error.Code != tc.code {
+			t.Fatalf("%s %s: got %d %s", tc.method, tc.path, w.Code, w.Body)
+		}
+
+		if w.Code == http.StatusMethodNotAllowed && w.Header().Get("Allow") != "GET, HEAD" {
+			t.Fatal("missing allowed methods")
+		}
+	}
+}
+
+func TestReadinessUsesRequestContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	handler := New(func(ctx context.Context) error {
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			t.Fatal("readiness lost request cancellation")
+		}
+
+		return ctx.Err()
+	})
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/v1/ready", nil))
+
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("got %d", w.Code)
+	}
+}
