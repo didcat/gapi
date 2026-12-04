@@ -1,3 +1,7 @@
+# Local environment
+
+The local `.env` is owner-readable and owner-writable, ignored by Git, and has separate production and testing sections. The database names differ. Next, load the appropriate defaults in each Make target and verify explicit overrides.
+
 # Fiber HTTP migration
 
 Implemented and awaiting human validation. gapi serves the health and readiness probes with Fiber v3.5.0 and its CORS middleware. Request validation preserves the didcat origin restrictions and the existing preflight rejection codes.
