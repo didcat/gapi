@@ -88,7 +88,7 @@ func TestRouteErrors(t *testing.T) {
 			t.Fatalf("%s %s: got %d %s", tc.method, tc.path, w.Code, w.Body)
 		}
 
-		if w.Code == http.StatusMethodNotAllowed && w.Header().Get("Allow") != "GET, HEAD" {
+		if w.Code == http.StatusMethodNotAllowed && w.Header().Get("Allow") != "GET, HEAD, OPTIONS" {
 			t.Fatal("missing allowed methods")
 		}
 	}

@@ -31,21 +31,26 @@ func New(ping func(context.Context) error) http.Handler {
 		writeError(w, http.StatusNotFound, "not_found", "Route not found.")
 	})
 
-	return mux
+	return cors(mux)
 }
 
 func handleProbe(mux *http.ServeMux, path string, handler http.HandlerFunc) {
-	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+path, validateProbe(handler))
+	mux.HandleFunc("OPTIONS "+path, validateProbe(probeOptions))
+
+	mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", probeMethods)
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed.")
+	})
+}
+
+func validateProbe(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 			writeError(w, http.StatusBadRequest, "invalid_request", "Probes accept no query parameters or body.")
 			return
 		}
 
 		handler(w, r)
-	})
-
-	mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Allow", "GET, HEAD")
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed.")
-	})
+	}
 }

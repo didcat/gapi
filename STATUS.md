@@ -23,4 +23,6 @@ The pool opens only after a successful ping. Configuration and pool tests, vet a
 
 The route tests and package vet passed. `GET /v1/health` returns process liveness. `GET /v1/ready` pings PostgreSQL with the request context and a two-second limit. Both support HEAD, reject bodies and query parameters, and use a JSON data or error envelope. The tests cover readiness failure and recovery with an injected dependency. Live process verification follows command integration.
 
-Next, apply and test the didcat CORS policy.
+Browser access accepts HTTPS origins on the default port at one or more DNS labels beneath `did.cat`. Preflights on the probes allow GET, HEAD and the Content-Type header. Requests without an Origin header also work. API tests, race checks and vet passed for this slice.
+
+Next, implement and exercise graceful HTTP shutdown.
