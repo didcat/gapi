@@ -1,0 +1,45 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"did.cat/gapi/internal/api"
+	"did.cat/gapi/internal/config"
+	"did.cat/gapi/internal/postgres"
+	"did.cat/gapi/internal/server"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx)
+	stop()
+
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
+	pool, err := postgres.Open(startup, cfg.Database)
+	cancel()
+
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	return server.Listen(ctx, cfg.Address, api.New(pool.Ping))
+}

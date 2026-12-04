@@ -1,0 +1,28 @@
+# gapi
+
+gapi is the shared HTTP API for didcat applications. It requires Go 1.25 or newer and PostgreSQL.
+
+## Run
+
+```sh
+DATABASE_URL=postgresql://localhost/gapi make run
+```
+
+`DATABASE_URL` is required and accepts pgx pool settings such as `pool_max_conns`. `PORT` defaults to 8080. The service verifies PostgreSQL before listening. SIGINT and SIGTERM allow active HTTP requests ten seconds to finish.
+
+| Probe | Success | Database unavailable |
+| --- | --- | --- |
+| `GET /v1/health` | 200 · `{"data":{"status":"ok"}}` | 200 |
+| `GET /v1/ready` | 200 · `{"data":{"status":"ready"}}` | 503 · `{"error":{"code":"not_ready","message":"Service is unavailable."}}` |
+
+Both probes support HEAD and accept empty requests without query parameters. Browser access is limited to HTTPS subdomains of `did.cat` on port 443. Probe preflights permit GET, HEAD and the Content-Type header.
+
+## Build and check
+
+`make` builds `bin/gapi`. `make test` runs the unit tests. With `govulncheck` on PATH, `make check` also runs the race detector, vet and the vulnerability scan. `make clean` removes the binary.
+
+Run the integration tests against a disposable database.
+
+```sh
+GAPI_TEST_DATABASE_URL=postgresql://localhost/gapi_test make integration
+```
