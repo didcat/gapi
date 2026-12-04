@@ -25,4 +25,6 @@ The route tests and package vet passed. `GET /v1/health` returns process livenes
 
 Browser access accepts HTTPS origins on the default port at one or more DNS labels beneath `did.cat`. Preflights on the probes allow GET, HEAD and the Content-Type header. Requests without an Origin header also work. API tests, race checks and vet passed for this slice.
 
-Next, implement and exercise graceful HTTP shutdown.
+The HTTP server stops accepting connections on cancellation, gives active requests ten seconds to finish and closes remaining connections at the deadline. Listener and active-request tests passed, including three race-enabled runs and vet.
+
+Next, connect the command to environment loading, PostgreSQL and OS signals, then verify the built binary and run the repository gate.
