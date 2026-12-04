@@ -8,14 +8,13 @@
 
 ## Planning and development
 
-- Read `STATUS.md` before working. Explicit assignments take precedence over the general backlog.
-- Treat `TODO.md` as the feature backlog. Resume unfinished implementation work from STATUS before selecting another feature unless assigned otherwise.
+- Read `STATUS.md` before working. Explicit assignments take precedence over ongoing implementation work.
+- Resume unfinished implementation work from STATUS before selecting another feature unless assigned otherwise.
 - Plan only the active feature, with concrete completion criteria and independently verifiable implementation slices. Record the dependency-ordered implementation and commit plan in STATUS.
 - Inspect existing implementations before introducing new ones. Reuse existing systems and dependencies.
 - Keep scope focused. Avoid speculative abstractions, unrelated refactors, dependency upgrades and infrastructure changes unless explicitly requested.
-- TODO checkboxes are exclusively managed by human developers. Record implemented features awaiting human validation in STATUS instead of marking them complete or reimplementing them.
+- Record implemented features awaiting human validation in STATUS. Do not reimplement them.
 - Do not create additional trackers, roadmaps or release plans unpromptedly.
-- Only items marked with the literal `- [?]` in `TODO.md` are current.
 
 ## Code style
 
@@ -75,4 +74,4 @@ Replace superseded notes rather than accumulating a chronology. Maintain a singl
 
 Report individual commits, validation results and remaining blockers in the final handoff.
 
-User-generated and existing documentation is holy. Never modify `TODO.md` or `AGENTS.md` without explicit authorization. Do not silently change documented contracts to accommodate implementation limitations.
+User-generated and existing documentation is holy. Never modify `AGENTS.md` without explicit authorization. Do not silently change documented contracts to accommodate implementation limitations.
