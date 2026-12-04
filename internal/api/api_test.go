@@ -8,23 +8,52 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestProbes(t *testing.T) {
-	var calls int
-	var available bool
+func probeClient(t *testing.T, ping func(context.Context) error) func(*http.Request) (*http.Response, string) {
+	t.Helper()
 
-	handler := New(func(ctx context.Context) error {
-		calls++
+	srv := httptest.NewServer(New(ping))
+	t.Cleanup(srv.Close)
+
+	return func(r *http.Request) (*http.Response, string) {
+		t.Helper()
+
+		r.URL.Scheme = "http"
+		r.URL.Host = srv.Listener.Addr().String()
+		r.RequestURI = ""
+
+		res, err := srv.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return res, string(body)
+	}
+}
+
+func TestProbes(t *testing.T) {
+	var calls atomic.Int32
+	var available atomic.Bool
+
+	send := probeClient(t, func(ctx context.Context) error {
+		calls.Add(1)
 
 		deadline, ok := ctx.Deadline()
 		if !ok || time.Until(deadline) > readyTimeout {
-			t.Fatal("readiness check needs a bounded deadline")
+			t.Error("readiness check needs a bounded deadline")
 		}
 
-		if !available {
+		if !available.Load() {
 			return errors.New("private database details")
 		}
 
@@ -32,33 +61,34 @@ func TestProbes(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		path      string
-		available bool
-		status    int
-		body      string
-		calls     int
+		method, path string
+		available    bool
+		status       int
+		body         string
+		calls        int32
 	}{
-		{"/v1/health", false, 200, `{"data":{"status":"ok"}}`, 0},
-		{"/v1/ready", false, 503, `{"error":{"code":"not_ready","message":"Service is unavailable."}}`, 1},
-		{"/v1/ready", true, 200, `{"data":{"status":"ready"}}`, 2},
+		{"GET", "/v1/health", false, 200, `{"data":{"status":"ok"}}`, 0},
+		{"GET", "/v1/ready", false, 503, `{"error":{"code":"not_ready","message":"Service is unavailable."}}`, 1},
+		{"GET", "/v1/ready", true, 200, `{"data":{"status":"ready"}}`, 2},
+		{"HEAD", "/v1/health", false, 200, "", 2},
+		{"HEAD", "/v1/ready", false, 503, "", 3},
 	} {
-		available = tc.available
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		available.Store(tc.available)
+		res, body := send(httptest.NewRequest(tc.method, tc.path, nil))
 
-		if w.Code != tc.status || strings.TrimSpace(w.Body.String()) != tc.body || calls != tc.calls {
-			t.Fatalf("%s: got %d %s after %d checks", tc.path, w.Code, w.Body, calls)
+		if n := calls.Load(); res.StatusCode != tc.status || strings.TrimSpace(body) != tc.body || n != tc.calls {
+			t.Fatalf("%s %s: got %d %s after %d checks", tc.method, tc.path, res.StatusCode, body, n)
 		}
 
-		if w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
-			t.Fatalf("%s: unexpected headers %v", tc.path, w.Header())
+		if res.Header.Get("Content-Type") != "application/json" || res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: unexpected headers %v", tc.path, res.Header)
 		}
 	}
 }
 
 func TestRouteErrors(t *testing.T) {
-	handler := New(func(context.Context) error {
-		t.Fatal("invalid request reached PostgreSQL")
+	send := probeClient(t, func(context.Context) error {
+		t.Error("invalid request reached PostgreSQL")
 		return nil
 	})
 
@@ -70,27 +100,36 @@ func TestRouteErrors(t *testing.T) {
 	}{
 		{"GET", "/health", nil, 404, "not_found"},
 		{"GET", "/v1/missing", nil, 404, "not_found"},
+		{"GET", "/V1/ready", nil, 404, "not_found"},
+		{"GET", "/v1/ready/", nil, 404, "not_found"},
 		{"POST", "/v1/ready", nil, 405, "method_not_allowed"},
 		{"GET", "/v1/ready?probe=1", nil, 400, "invalid_request"},
 		{"GET", "/v1/ready", strings.NewReader("unexpected"), 400, "invalid_request"},
 		{"GET", "/v1/ready", io.LimitReader(strings.NewReader("stream"), 5), 400, "invalid_request"},
 	} {
 		r := httptest.NewRequest(tc.method, tc.path, tc.body)
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
+		res, data := send(r)
 
 		var body response
-		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		if err := json.Unmarshal([]byte(data), &body); err != nil {
 			t.Fatal(err)
 		}
 
-		if w.Code != tc.status || body.Data != nil || body.Error == nil || body.Error.Code != tc.code {
-			t.Fatalf("%s %s: got %d %s", tc.method, tc.path, w.Code, w.Body)
+		if res.StatusCode != tc.status || body.Data != nil || body.Error == nil || body.Error.Code != tc.code {
+			t.Fatalf("%s %s: got %d %s", tc.method, tc.path, res.StatusCode, data)
 		}
 
-		if w.Code == http.StatusMethodNotAllowed && w.Header().Get("Allow") != "GET, HEAD, OPTIONS" {
+		if res.StatusCode == http.StatusMethodNotAllowed && res.Header.Get("Allow") != "GET, HEAD, OPTIONS" {
 			t.Fatal("missing allowed methods")
 		}
+	}
+
+	r := httptest.NewRequest(http.MethodGet, "/v1/ready", nil)
+	r.TransferEncoding = []string{"chunked"}
+
+	res, data := send(r)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(data, `"code":"invalid_request"`) {
+		t.Fatalf("empty chunked request: got %d %s", res.StatusCode, data)
 	}
 }
 
