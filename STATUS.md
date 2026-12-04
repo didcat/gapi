@@ -1,11 +1,9 @@
 # Fiber HTTP migration
 
-Move serving, routing and CORS response handling to Fiber. Preserve the probe JSON, origin and preflight restrictions, bounded readiness checks and ten-second shutdown drain. Keep Go 1.25 support.
+Implemented and awaiting human validation. gapi serves the health and readiness probes with Fiber v3.5.0 and its CORS middleware. Request validation preserves the didcat origin restrictions and the existing preflight rejection codes.
 
-## Implementation and commit plan
+The listener drains active requests for ten seconds and closes outstanding connections at the deadline. After a client disconnects, a readiness check can continue until its two-second deadline. Fiber returns 501 for unregistered HTTP verbs and emits CORS grants on ordinary cross-origin responses and successful preflights.
 
-1. Complete. Probe and browser contracts run over HTTP, including HEAD, request framing and repeated headers.
-2. Complete. The Fiber transport drains active requests, closes connections at the deadline and handles cancellation during startup.
-3. Activate the transport with native Fiber routes and Fiber CORS for the existing browser policy. Run the full verification gate and the disposable PostgreSQL integration suite.
+`make build`, `make check`, the unit suite on Go 1.25.0 and `make integration` against disposable PostgreSQL 18 passed. The integration suite verified process startup, readiness and SIGTERM. The vulnerability scan reported zero reachable findings and eleven module-level advisories outside the detected call paths.
 
-The unit suite passed. The Fiber lifecycle tests passed three times under the race detector. Fiber v3.5.0 supports Go 1.25. Patched Brotli and compress dependencies cleared both reachable findings from the dependency scan. Human validation follows the full gate.
+Next, review the browser and shutdown behavior for acceptance.

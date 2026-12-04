@@ -5,28 +5,57 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"did.cat/gapi/internal/server"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 func probeClient(t *testing.T, ping func(context.Context) error) func(*http.Request) (*http.Response, string) {
 	t.Helper()
 
-	srv := httptest.NewServer(New(ping))
-	t.Cleanup(srv.Close)
+	return routeClient(t, Routes(ping))
+}
+
+func routeClient(t *testing.T, routes func(*fiber.App)) func(*http.Request) (*http.Response, string) {
+	t.Helper()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- server.Serve(ctx, ln, time.Second, routes)
+	}()
+
+	client := http.Client{Transport: &http.Transport{}, Timeout: 3 * time.Second}
+	t.Cleanup(func() {
+		client.CloseIdleConnections()
+		stop()
+
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
 
 	return func(r *http.Request) (*http.Response, string) {
 		t.Helper()
 
 		r.URL.Scheme = "http"
-		r.URL.Host = srv.Listener.Addr().String()
+		r.URL.Host = ln.Addr().String()
 		r.RequestURI = ""
 
-		res, err := srv.Client().Do(r)
+		res, err := client.Do(r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,18 +166,26 @@ func TestReadinessUsesRequestContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	handler := New(func(ctx context.Context) error {
+	routes := Routes(func(ctx context.Context) error {
 		if !errors.Is(ctx.Err(), context.Canceled) {
-			t.Fatal("readiness lost request cancellation")
+			t.Error("readiness lost request cancellation")
 		}
 
 		return ctx.Err()
 	})
 
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/v1/ready", nil))
+	send := routeClient(t, func(app *fiber.App) {
+		app.Use(func(c fiber.Ctx) error {
+			c.SetContext(ctx)
 
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("got %d", w.Code)
+			return c.Next()
+		})
+
+		routes(app)
+	})
+
+	res, _ := send(httptest.NewRequest(http.MethodGet, "/v1/ready", nil))
+	if res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("got %d", res.StatusCode)
 	}
 }

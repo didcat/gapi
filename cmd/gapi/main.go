@@ -41,5 +41,5 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
-	return server.Listen(ctx, cfg.Address, api.New(pool.Ping))
+	return server.Listen(ctx, cfg.Address, api.Routes(pool.Ping))
 }

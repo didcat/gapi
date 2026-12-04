@@ -1,9 +1,6 @@
 package api
 
-import (
-	"encoding/json"
-	"net/http"
-)
+import "github.com/gofiber/fiber/v3"
 
 type response struct {
 	Data  *probeStatus `json:"data,omitempty"`
@@ -19,20 +16,14 @@ type problem struct {
 	Message string `json:"message"`
 }
 
-func writeStatus(w http.ResponseWriter, state string) {
-	writeJSON(w, http.StatusOK, response{Data: &probeStatus{Status: state}})
+func writeStatus(c fiber.Ctx, state string) error {
+	c.Set(fiber.HeaderCacheControl, "no-store")
+
+	return c.JSON(response{Data: &probeStatus{Status: state}}, fiber.MIMEApplicationJSON)
 }
 
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, response{Error: &problem{Code: code, Message: message}})
-}
+func writeError(c fiber.Ctx, status int, code, message string) error {
+	c.Set(fiber.HeaderCacheControl, "no-store")
 
-func writeJSON(w http.ResponseWriter, status int, body response) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-
-	if err := json.NewEncoder(w).Encode(body); err != nil {
-		panic(http.ErrAbortHandler)
-	}
+	return c.Status(status).JSON(response{Error: &problem{Code: code, Message: message}}, fiber.MIMEApplicationJSON)
 }

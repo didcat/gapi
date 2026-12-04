@@ -118,6 +118,10 @@ func TestProbePreflight(t *testing.T) {
 		if tc.status == 204 && h.Get("Allow") != "GET, HEAD, OPTIONS" {
 			t.Fatalf("preflight %+v: unexpected Allow header %q", tc, h.Get("Allow"))
 		}
+
+		if tc.status == 204 && (h.Get("Access-Control-Allow-Origin") != tc.origin || h.Get("Access-Control-Allow-Credentials") != "") {
+			t.Fatalf("preflight %+v: unexpected origin or credentials policy %v", tc, h)
+		}
 	}
 }
 

@@ -1,13 +1,13 @@
 package api
 
 import (
-	"net/http"
 	"regexp"
+	"slices"
 	"strings"
-)
 
-const probeReads = "GET, HEAD"
-const probeMethods = probeReads + ", OPTIONS"
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/cors"
+)
 
 var didcatHost = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+(?i:did\.cat)$`)
 
@@ -18,64 +18,68 @@ func allowedOrigin(origin string) bool {
 	return https && len(host) <= 253 && didcatHost.MatchString(host)
 }
 
-func cors(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Add("Vary", "Origin")
+func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
+	cfg := cors.Config{AllowOriginsFunc: allowedOrigin, AllowMethods: reads}
+	allow := cors.New(cfg)
 
-		if r.Method == http.MethodOptions {
-			h.Add("Vary", "Access-Control-Request-Method")
-			h.Add("Vary", "Access-Control-Request-Headers")
+	cfg.AllowHeaders = []string{fiber.HeaderContentType}
+	allowContentType := cors.New(cfg)
+
+	access := func(c fiber.Ctx) error {
+		options := c.Method() == fiber.MethodOptions
+
+		if options {
+			c.Vary(fiber.HeaderOrigin, fiber.HeaderAccessControlRequestMethod, fiber.HeaderAccessControlRequestHeaders)
 		}
 
-		origins := r.Header.Values("Origin")
-		if len(origins) > 0 {
-			if len(origins) != 1 || !allowedOrigin(origins[0]) {
-				writeError(w, http.StatusForbidden, "origin_denied", "Origin is not allowed.")
-				return
-			}
+		origins := c.Request().Header.PeekAll(fiber.HeaderOrigin)
 
-			h.Set("Access-Control-Allow-Origin", origins[0])
+		if len(origins) > 1 || (len(origins) == 1 && !allowedOrigin(string(origins[0]))) {
+			c.Vary(fiber.HeaderOrigin)
+
+			return writeError(c, fiber.StatusForbidden, "origin_denied", "Origin is not allowed.")
 		}
 
-		next.ServeHTTP(w, r)
-	})
-}
+		if options {
+			return c.Next()
+		}
 
-func probeOptions(w http.ResponseWriter, r *http.Request) {
-	h := w.Header()
-	h.Set("Allow", probeMethods)
-
-	methods := r.Header.Values("Access-Control-Request-Method")
-	headers := r.Header.Values("Access-Control-Request-Headers")
-
-	if len(methods) == 0 && len(headers) == 0 {
-		w.WriteHeader(http.StatusNoContent)
-		return
+		return allow(c)
 	}
 
-	if len(methods) != 1 || r.Header.Get("Origin") == "" {
-		writeError(w, http.StatusBadRequest, "invalid_preflight", "Preflight requires one method and origin.")
-		return
+	preflight := func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderAllow, probeMethods)
+
+		h := c.GetReqHeaders()
+		methods := h[fiber.HeaderAccessControlRequestMethod]
+		headers := h[fiber.HeaderAccessControlRequestHeaders]
+
+		if len(methods) == 0 && len(headers) == 0 {
+			return c.SendStatus(fiber.StatusNoContent)
+		}
+
+		if len(methods) != 1 || c.Get(fiber.HeaderOrigin) == "" {
+			return writeError(c, fiber.StatusBadRequest, "invalid_preflight", "Preflight requires one method and origin.")
+		}
+
+		if !slices.Contains(reads, methods[0]) || !allowedHeaders(headers) {
+			return writeError(c, fiber.StatusForbidden, "preflight_denied", "Requested method or headers are not allowed.")
+		}
+
+		if len(headers) > 0 {
+			return allowContentType(c)
+		}
+
+		return allow(c)
 	}
 
-	if (methods[0] != http.MethodGet && methods[0] != http.MethodHead) || !allowedHeaders(headers) {
-		writeError(w, http.StatusForbidden, "preflight_denied", "Requested method or headers are not allowed.")
-		return
-	}
-
-	h.Set("Access-Control-Allow-Methods", probeReads)
-	if len(headers) > 0 {
-		h.Set("Access-Control-Allow-Headers", "Content-Type")
-	}
-
-	w.WriteHeader(http.StatusNoContent)
+	return access, preflight
 }
 
 func allowedHeaders(headers []string) bool {
 	for _, line := range headers {
 		for name := range strings.SplitSeq(line, ",") {
-			if !strings.EqualFold(strings.Trim(name, " \t"), "Content-Type") {
+			if !strings.EqualFold(strings.Trim(name, " \t"), fiber.HeaderContentType) {
 				return false
 			}
 		}

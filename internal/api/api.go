@@ -2,55 +2,58 @@ package api
 
 import (
 	"context"
-	"net/http"
 	"time"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 const readyTimeout = 2 * time.Second
+const probeMethods = "GET, HEAD, OPTIONS"
 
-func New(ping func(context.Context) error) http.Handler {
-	mux := http.NewServeMux()
+func Routes(ping func(context.Context) error) func(*fiber.App) {
+	return func(app *fiber.App) {
+		reads := []string{fiber.MethodGet, fiber.MethodHead}
+		access, preflight := corsHandlers(reads)
 
-	handleProbe(mux, "/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeStatus(w, "ok")
-	})
+		app.Use(access)
 
-	handleProbe(mux, "/v1/ready", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
-		defer cancel()
+		probe := func(path string, read fiber.Handler) {
+			app.Add(reads, path, validateProbe, read)
+			app.Options(path, validateProbe, preflight)
+			app.All(path, func(c fiber.Ctx) error {
+				c.Set(fiber.HeaderAllow, probeMethods)
 
-		if err := ping(ctx); err != nil {
-			writeError(w, http.StatusServiceUnavailable, "not_ready", "Service is unavailable.")
-			return
+				return writeError(c, fiber.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed.")
+			})
 		}
 
-		writeStatus(w, "ready")
-	})
+		probe("/v1/health", func(c fiber.Ctx) error {
+			return writeStatus(c, "ok")
+		})
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not_found", "Route not found.")
-	})
+		probe("/v1/ready", func(c fiber.Ctx) error {
+			ctx, cancel := context.WithTimeout(c.Context(), readyTimeout)
+			defer cancel()
 
-	return cors(mux)
-}
+			if err := ping(ctx); err != nil {
+				return writeError(c, fiber.StatusServiceUnavailable, "not_ready", "Service is unavailable.")
+			}
 
-func handleProbe(mux *http.ServeMux, path string, handler http.HandlerFunc) {
-	mux.HandleFunc("GET "+path, validateProbe(handler))
-	mux.HandleFunc("OPTIONS "+path, validateProbe(probeOptions))
+			return writeStatus(c, "ready")
+		})
 
-	mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Allow", probeMethods)
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed.")
-	})
-}
-
-func validateProbe(handler http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
-			writeError(w, http.StatusBadRequest, "invalid_request", "Probes accept no query parameters or body.")
-			return
-		}
-
-		handler(w, r)
+		app.Use(func(c fiber.Ctx) error {
+			return writeError(c, fiber.StatusNotFound, "not_found", "Route not found.")
+		})
 	}
+}
+
+func validateProbe(c fiber.Ctx) error {
+	r := c.Request()
+
+	if len(r.URI().QueryString()) > 0 || r.Header.ContentLength() > 0 || c.Get(fiber.HeaderTransferEncoding) != "" {
+		return writeError(c, fiber.StatusBadRequest, "invalid_request", "Probes accept no query parameters or body.")
+	}
+
+	return c.Next()
 }
