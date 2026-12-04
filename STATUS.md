@@ -18,4 +18,6 @@ Use `net/http`. Its router supports methods and path patterns, and its request c
 
 The module and environment loader are ready for human validation. `DATABASE_URL` is required and accepts pgx pool settings. `PORT` defaults to 8080 when unset. Configuration errors identify the affected setting without exposing its value.
 
-Configuration tests, package vet and module verification passed. Next, open the pool and prove connectivity against disposable PostgreSQL.
+The pool opens only after a successful ping. Configuration and pool tests, vet and module verification passed. The tagged integration test against disposable PostgreSQL 18.7 verified a timed-out acquisition at capacity and reuse of the same server connection after release.
+
+Next, implement the versioned probes and HTTP response and validation contracts.
