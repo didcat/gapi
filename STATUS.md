@@ -5,7 +5,7 @@ Move serving, routing and CORS response handling to Fiber. Preserve the probe JS
 ## Implementation and commit plan
 
 1. Complete. Probe and browser contracts run over HTTP, including HEAD, request framing and repeated headers.
-2. Move the listener, request contexts and graceful shutdown to Fiber. Verify draining, forced closure and startup cancellation.
-3. Register native Fiber routes and configure Fiber CORS for the existing browser policy. Run the full verification gate and the disposable PostgreSQL integration suite.
+2. Complete. The Fiber transport drains active requests, closes connections at the deadline and handles cancellation during startup.
+3. Activate the transport with native Fiber routes and Fiber CORS for the existing browser policy. Run the full verification gate and the disposable PostgreSQL integration suite.
 
-The baseline unit suite and the expanded HTTP suite with the race detector passed. Next, migrate the listener. Human validation follows the full gate.
+The unit suite passed. The Fiber lifecycle tests passed three times under the race detector. Fiber v3.5.0 supports Go 1.25. Patched Brotli and compress dependencies cleared both reachable findings from the dependency scan. Human validation follows the full gate.

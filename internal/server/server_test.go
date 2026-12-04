@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 func TestShutdownWithActiveRequest(t *testing.T) {
@@ -29,24 +31,31 @@ func TestShutdownWithActiveRequest(t *testing.T) {
 
 			release := make(chan struct{})
 			finished := make(chan struct{})
-			srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				defer close(finished)
-				stop()
+			routes := func(app *fiber.App) {
+				app.Get("/", func(c fiber.Ctx) error {
+					defer close(finished)
+					stop()
 
-				select {
-				case <-release:
-					w.WriteHeader(http.StatusNoContent)
-				case <-r.Context().Done():
+					select {
+					case <-release:
+						return c.SendStatus(fiber.StatusNoContent)
+					case <-c.Context().Done():
+						return c.Context().Err()
+					}
+				})
+
+				if tc.finish {
+					app.Hooks().OnPreShutdown(func() error {
+						close(release)
+
+						return nil
+					})
 				}
-			})}
-
-			if tc.finish {
-				srv.RegisterOnShutdown(func() { close(release) })
 			}
 
 			done := make(chan error, 1)
 			go func() {
-				done <- serve(ctx, srv, ln, tc.grace)
+				done <- Serve(ctx, ln, tc.grace, routes)
 			}()
 
 			client := http.Client{Timeout: 5 * time.Second}
@@ -79,6 +88,30 @@ func TestShutdownWithActiveRequest(t *testing.T) {
 	}
 }
 
+func TestCancelBeforeServing(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- Serve(ctx, ln, time.Second, func(*fiber.App) { stop() })
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("startup cancellation did not stop the listener")
+	}
+}
+
 func TestListenRejectsOccupiedAddress(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -86,7 +119,7 @@ func TestListenRejectsOccupiedAddress(t *testing.T) {
 	}
 	defer ln.Close()
 
-	if err := Listen(t.Context(), ln.Addr().String(), http.NotFoundHandler()); err == nil {
+	if err := Listen(t.Context(), ln.Addr().String(), nil); err == nil {
 		t.Fatal("expected a listen error")
 	}
 }
