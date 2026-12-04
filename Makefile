@@ -1,11 +1,21 @@
 .PHONY: build run test check integration clean
 
+define load_env
+if [ -f .env ]; then \
+	set -- $${PORT+"PORT=$$PORT"} $${DATABASE_URL+"DATABASE_URL=$$DATABASE_URL"} \
+		$${GAPI_TEST_DATABASE_URL+"GAPI_TEST_DATABASE_URL=$$GAPI_TEST_DATABASE_URL"}; \
+	. ./.env || exit 1; \
+	for setting do export "$$setting"; done; \
+	export $(1); \
+fi
+endef
+
 build:
 	mkdir -p bin
 	go build -o bin/gapi ./cmd/gapi
 
 run: build
-	./bin/gapi
+	@$(call load_env,PORT DATABASE_URL); exec ./bin/gapi
 
 test:
 	go test ./...
@@ -16,7 +26,7 @@ check: test
 	govulncheck ./...
 
 integration:
-	go test -count=1 -tags=integration ./...
+	@$(call load_env,GAPI_TEST_DATABASE_URL); exec go test -count=1 -tags=integration ./...
 
 clean:
 	$(RM) bin/gapi

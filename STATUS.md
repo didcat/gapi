@@ -1,6 +1,8 @@
 # Local environment
 
-The local `.env` is owner-readable and owner-writable, ignored by Git, and has separate production and testing sections. The database names differ. Next, load the appropriate defaults in each Make target and verify explicit overrides.
+Implemented and awaiting validation with the user's PostgreSQL instance. The Git-ignored `.env` has mode 0600. `make run` loads `DATABASE_URL` and `PORT` from the production section. `make integration` loads `GAPI_TEST_DATABASE_URL` from the testing section. Exported settings take precedence.
+
+`make check` passed. With a disposable PostgreSQL 18 instance and separate fixture settings, `make run` returned 200 on readiness and `make integration` passed. The container was removed. The local file starts with distinct localhost database URLs for the user to replace.
 
 # Fiber HTTP migration
 
