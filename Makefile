@@ -1,4 +1,4 @@
-.PHONY: build run test check integration clean
+.PHONY: build run up down test check integration clean
 
 define load_env
 if [ -f .env ]; then \
@@ -16,6 +16,12 @@ build:
 
 run: build
 	@$(call load_env,PORT DATABASE_URL); exec ./bin/gapi
+
+up:
+	docker compose up --build --detach --wait
+
+down:
+	docker compose down
 
 test:
 	go test ./...

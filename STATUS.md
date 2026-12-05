@@ -1,9 +1,8 @@
 # Docker Compose
 
-Run gapi and a dedicated PostgreSQL instance with `make up`. Startup must wait for readiness and `make down` must preserve database data.
+Implemented and awaiting human validation. `make up` builds the non-root gapi image and waits for readiness against a dedicated PostgreSQL 18 database. The API is published on loopback at `PORT` (default 8080). `make down` preserves the database and password volumes.
 
-1. The multi-stage image built successfully. Its non-root runtime has a CA bundle and gapi rejects a missing database URL.
-2. Add Compose, the Make targets and usage instructions. Verify both probes, database persistence across teardown and the full repository checks.
+A clean Compose startup, `make check`, the tagged Go integration tests against the Compose database and `sh tests/compose.sh` passed. The Compose test verified probe responses during a database outage and read back a saved row after teardown and restart. Next, confirm the workflow in the usual development checkout.
 
 # Local environment
 

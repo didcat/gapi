@@ -1,0 +1,34 @@
+services:
+  gapi:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://gapi@db:5432/gapi
+      PGPASSFILE: /run/gapi/pgpass
+    volumes:
+      - pgauth:/run/gapi:ro
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    stop_grace_period: 15s
+
+  db:
+    image: postgres:18-alpine
+    command: ["sh", "/usr/local/bin/start-postgres"]
+    environment:
+      POSTGRES_USER: gapi
+      POSTGRES_DB: gapi
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - pgauth:/run/gapi
+      - ./docker/start-postgres.sh:/usr/local/bin/start-postgres:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gapi", "-d", "gapi"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:
+  pgauth:

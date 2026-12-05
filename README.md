@@ -19,6 +19,16 @@ DATABASE_URL=postgresql://localhost/gapi make run
 
 Both probes support HEAD and accept empty requests without query parameters. Browser access is limited to HTTPS subdomains of `did.cat` on port 443. Probe preflights permit GET, HEAD and the Content-Type header.
 
+## Run with Docker Compose
+
+Run `make up` to build gapi and start it with a dedicated PostgreSQL 18 database. The database container generates a password on first start and keeps it in a named volume.
+
+Once startup finishes, check readiness with `curl http://127.0.0.1:8080/v1/ready`. Set `PORT` in your shell or `.env` to change the host port. PostgreSQL is accessible inside the Compose network.
+
+Run `make down` to remove the containers and network. The database and password volumes persist for the next `make up`.
+
+Run `sh tests/compose.sh` to check readiness and data persistence in a disposable Compose project.
+
 ## Build and check
 
 `make` builds `bin/gapi`. `make test` runs the unit tests. With `govulncheck` on PATH, `make check` also runs the race detector, vet and the vulnerability scan. `make clean` removes the binary.
