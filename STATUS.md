@@ -1,3 +1,10 @@
+# Docker Compose
+
+Run gapi and a dedicated PostgreSQL instance with `make up`. Startup must wait for readiness and `make down` must preserve database data.
+
+1. The multi-stage image built successfully. Its non-root runtime has a CA bundle and gapi rejects a missing database URL.
+2. Add Compose, the Make targets and usage instructions. Verify both probes, database persistence across teardown and the full repository checks.
+
 # Local environment
 
 Implemented and awaiting validation with the user's PostgreSQL instance. The public `.env.example` provides separate localhost URLs for `gapi` and `gapi_test`. The Git-ignored local `.env` has mode 0600. `make run` loads `DATABASE_URL` and `PORT` from the production section. `make integration` loads `GAPI_TEST_DATABASE_URL` from the testing section. Exported settings take precedence.
