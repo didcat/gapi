@@ -49,38 +49,44 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 		return allow(c)
 	}
 
-	preflight := func(c fiber.Ctx) error {
-		h := c.GetReqHeaders()
-		methods := h[fiber.HeaderAccessControlRequestMethod]
-		headers := h[fiber.HeaderAccessControlRequestHeaders]
-
-		if len(methods) == 0 && len(headers) == 0 {
-			return c.SendStatus(fiber.StatusNoContent)
-		}
-
-		if len(methods) != 1 || c.Get(fiber.HeaderOrigin) == "" {
-			return response.Error(c, fiber.StatusBadRequest, "invalid_preflight", "Preflight requires one method and origin.")
-		}
-
-		if !slices.Contains(reads, methods[0]) || !allowedHeaders(headers) {
-			return response.Error(c, fiber.StatusForbidden, "preflight_denied", "Requested method or headers are not allowed.")
-		}
-
-		if len(headers) > 0 {
+	preflight := preflightHandler(reads, cfg.AllowHeaders, func(c fiber.Ctx, withHeaders bool) error {
+		if withHeaders {
 			return allowHeaders(c)
 		}
 
 		return allow(c)
-	}
+	})
 
 	return access, preflight
 }
 
-func allowedHeaders(headers []string) bool {
+func preflightHandler(methods, allowed []string, reply func(fiber.Ctx, bool) error) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		h := c.GetReqHeaders()
+		requested := h[fiber.HeaderAccessControlRequestMethod]
+		headers := h[fiber.HeaderAccessControlRequestHeaders]
+
+		if len(requested) == 0 && len(headers) == 0 {
+			return c.SendStatus(fiber.StatusNoContent)
+		}
+
+		if len(requested) != 1 || c.Get(fiber.HeaderOrigin) == "" {
+			return response.Error(c, fiber.StatusBadRequest, "invalid_preflight", "Preflight requires one method and origin.")
+		}
+
+		if !slices.Contains(methods, requested[0]) || !allowedHeaders(headers, allowed) {
+			return response.Error(c, fiber.StatusForbidden, "preflight_denied", "Requested method or headers are not allowed.")
+		}
+
+		return reply(c, len(headers) > 0)
+	}
+}
+
+func allowedHeaders(headers, allowed []string) bool {
 	for _, line := range headers {
 		for name := range strings.SplitSeq(line, ",") {
 			name = strings.Trim(name, " \t")
-			if !strings.EqualFold(name, fiber.HeaderContentType) && !strings.EqualFold(name, keyHeader) {
+			if !slices.ContainsFunc(allowed, func(h string) bool { return strings.EqualFold(name, h) }) {
 				return false
 			}
 		}
