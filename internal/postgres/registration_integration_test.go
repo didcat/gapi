@@ -41,17 +41,17 @@ func TestRegistrationRequests(t *testing.T) {
 	pool, store := registrationStore(t)
 	ctx := t.Context()
 
-	if _, err := store.Start(ctx, registrationEmail, callback); !errors.Is(err, registration.ErrRedirect) {
+	if _, err := store.Start(ctx, registrationEmail, callback, "en"); !errors.Is(err, registration.ErrRedirect) {
 		t.Fatalf("empty allowlist accepted registration: %v", err)
 	}
 
 	allowRegistration(t, pool)
-	first, err := store.Start(ctx, registrationEmail, callback)
+	first, err := store.Start(ctx, registrationEmail, callback, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second, err := store.Start(ctx, registrationEmail, callback)
+	second, err := store.Start(ctx, registrationEmail, callback, "en")
 	if err != nil || first == second {
 		t.Fatalf("expected fresh token for retry: %v", err)
 	}
@@ -87,5 +87,59 @@ func TestRegistrationAllowlistHosts(t *testing.T) {
 		if _, err := pool.Exec(ctx, insert, denied); err == nil {
 			t.Fatal("accepted a pattern outside approved HTTPS hosts")
 		}
+	}
+}
+
+func TestConcurrentRegistrationUsernameCollision(t *testing.T) {
+	pool, store := registrationStore(t)
+	ctx := t.Context()
+	allowRegistration(t, pool)
+
+	const setup = `
+		INSERT INTO users (email, username) VALUES ('first@example.org', 'HappyFelix000001');
+		CREATE SEQUENCE username_attempts;
+		CREATE OR REPLACE FUNCTION generate_username(locale text) RETURNS text LANGUAGE sql VOLATILE AS $$
+			SELECT CASE nextval('username_attempts')
+				WHEN 1 THEN 'happyfelix000001'
+				ELSE 'felizluna000002'
+			END
+		$$`
+	if _, err := pool.Exec(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+
+	var links [2]string
+	for i := range links {
+		token, err := store.Start(ctx, registrationEmail, callback, "pt")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		links[i] = token
+	}
+
+	start := make(chan struct{})
+	results := make(chan error, len(links))
+	for _, token := range links {
+		go func() {
+			<-start
+			_, err := store.Verify(ctx, token)
+			results <- err
+		}()
+	}
+
+	close(start)
+	for range links {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const check = `
+		SELECT count(*) FROM sessions AS s JOIN users AS u ON u.id = s.user_id
+		WHERE u.email = $1 AND u.username = 'felizluna000002' AND u.display_name = u.username`
+	var sessions int
+	if err := pool.QueryRow(ctx, check, registrationEmail).Scan(&sessions); err != nil || sessions != len(links) {
+		t.Fatalf("expected two sessions for the same new profile after a username collision, got %d: %v", sessions, err)
 	}
 }

@@ -31,10 +31,10 @@ func (s *Store) Verify(ctx context.Context, token string) (string, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		hash := digest(token)
 		const find = `
-			SELECT email, redirect_url FROM registration_requests
+			SELECT email, redirect_url, locale FROM registration_requests
 			WHERE token_hash = $1 AND expires_at > clock_timestamp() FOR UPDATE`
-		var email, raw string
-		if err := tx.QueryRow(ctx, find, hash).Scan(&email, &raw); err != nil {
+		var email, raw, locale string
+		if err := tx.QueryRow(ctx, find, hash).Scan(&email, &raw, &locale); err != nil {
 			return tokenError(err)
 		}
 
@@ -43,26 +43,21 @@ func (s *Store) Verify(ctx context.Context, token string) (string, error) {
 			return err
 		}
 
-		const addUser = "INSERT INTO users (email) VALUES ($1) ON CONFLICT (email) DO NOTHING"
-		if _, err := tx.Exec(ctx, addUser, email); err != nil {
+		id, err := findOrCreateUser(ctx, tx, email, locale)
+		if err != nil {
 			return err
 		}
 
 		exchange := newToken()
 		const addSession = `
 			INSERT INTO sessions (user_id, exchange_hash, exchange_expires_at, expires_at)
-			SELECT id, $2, clock_timestamp() + $3::interval, clock_timestamp() + $4::interval
-			FROM users WHERE email = $1`
-		tag, err := tx.Exec(ctx, addSession, email, digest(exchange), s.exchangeTTL, s.sessionTTL)
-		if err != nil {
+			VALUES ($1, $2, clock_timestamp() + $3::interval, clock_timestamp() + $4::interval)`
+		if _, err := tx.Exec(ctx, addSession, id, digest(exchange), s.exchangeTTL, s.sessionTTL); err != nil {
 			return err
-		}
-		if tag.RowsAffected() != 1 {
-			return errors.New("cannot create session")
 		}
 
 		const consume = "DELETE FROM registration_requests WHERE token_hash = $1 AND expires_at > clock_timestamp()"
-		tag, err = tx.Exec(ctx, consume, hash)
+		tag, err := tx.Exec(ctx, consume, hash)
 		if err != nil {
 			return err
 		}
@@ -82,6 +77,29 @@ func (s *Store) Verify(ctx context.Context, token string) (string, error) {
 	}
 
 	return location, nil
+}
+
+func findOrCreateUser(ctx context.Context, tx pgx.Tx, email, locale string) (int64, error) {
+	const maxAttempts = 8
+	const find = "SELECT id FROM users WHERE email = $1"
+	const create = `
+		INSERT INTO users (email, username) VALUES ($1, generate_username($2))
+		ON CONFLICT DO NOTHING RETURNING id`
+
+	var id int64
+	for range maxAttempts {
+		err := tx.QueryRow(ctx, find, email).Scan(&id)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return id, err
+		}
+
+		err = tx.QueryRow(ctx, create, email, locale).Scan(&id)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return id, err
+		}
+	}
+
+	return 0, errors.New("could not allocate a unique username")
 }
 
 func (s *Store) Exchange(ctx context.Context, token string) (Session, error) {

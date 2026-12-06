@@ -19,7 +19,7 @@ func TestRegistrationRedemption(t *testing.T) {
 	ctx := t.Context()
 	allowRegistration(t, pool)
 
-	token, err := store.Start(ctx, registrationEmail, callback)
+	token, err := store.Start(ctx, registrationEmail, callback, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestRegistrationRedemption(t *testing.T) {
 		t.Fatalf("expected one verified account with exchanged session: %v", err)
 	}
 
-	token, err = store.Start(ctx, registrationEmail, callback)
+	token, err = store.Start(ctx, registrationEmail, callback, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestRegistrationExpiry(t *testing.T) {
 	ctx := t.Context()
 	allowRegistration(t, pool)
 
-	token, err := store.Start(ctx, registrationEmail, callback)
+	token, err := store.Start(ctx, registrationEmail, callback, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestRegistrationExpiry(t *testing.T) {
 		"UPDATE sessions SET exchange_expires_at = clock_timestamp()",
 		"UPDATE sessions SET expires_at = clock_timestamp()",
 	} {
-		token, err := store.Start(ctx, registrationEmail, callback)
+		token, err := store.Start(ctx, registrationEmail, callback, "en")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +181,7 @@ func TestRegistrationRollsBackFailedSession(t *testing.T) {
 	ctx := t.Context()
 	allowRegistration(t, pool)
 
-	token, err := store.Start(ctx, registrationEmail, callback)
+	token, err := store.Start(ctx, registrationEmail, callback, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestSessionUser(t *testing.T) {
 		}
 	}
 
-	verification, err := store.Start(ctx, registrationEmail, callback)
+	verification, err := store.Start(ctx, registrationEmail, callback, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestLogout(t *testing.T) {
 	openSession := func() registration.Session {
 		t.Helper()
 
-		token, err := store.Start(ctx, registrationEmail, callback)
+		token, err := store.Start(ctx, registrationEmail, callback, "en")
 		if err != nil {
 			t.Fatal(err)
 		}

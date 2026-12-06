@@ -3,7 +3,7 @@
 Active. Usernames must be unique without regard to case and contain 3–32 ASCII letters or digits. Display names require 1–64 characters and bios allow 0–500. New profiles use the verified email request's locale for the adjective, a cat name and a random six-character alphanumeric suffix. Display name starts as the username and bio as an empty string.
 
 1. Done. PostgreSQL 18 migration tests passed for existing accounts and pending links, generated defaults, case-insensitive collisions and Unicode length boundaries.
-2. Persist the email locale and create the profile during verification. Exercise username collisions, repeat sign-in and concurrent verification.
+2. Done. Verification uses the persisted email locale to create a profile and reuses an existing account by email. Forced username collisions and simultaneous links for one account passed five race-enabled PostgreSQL runs.
 3. Return the profile on session exchange and current-user reads, document the contract, and run the Go and PostgreSQL gates.
 
 # Passwordless registration and sign-in

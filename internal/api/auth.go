@@ -61,7 +61,7 @@ func (a *Auth) register(c fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), 8*time.Second)
 	defer cancel()
 
-	token, err := a.store.Start(ctx, address, req.RedirectURL)
+	token, err := a.store.Start(ctx, address, req.RedirectURL, req.Locale)
 	if err != nil {
 		return authError(c, err)
 	}

@@ -80,7 +80,7 @@ func approved(ctx context.Context, tx pgx.Tx, raw string) (*url.URL, error) {
 	return nil, ErrRedirect
 }
 
-func (s *Store) Start(ctx context.Context, email, rawRedirect string) (string, error) {
+func (s *Store) Start(ctx context.Context, email, rawRedirect, locale string) (string, error) {
 	token := newToken()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		target, err := approved(ctx, tx, rawRedirect)
@@ -89,9 +89,9 @@ func (s *Store) Start(ctx context.Context, email, rawRedirect string) (string, e
 		}
 
 		const insert = `
-			INSERT INTO registration_requests (token_hash, email, redirect_url, expires_at)
-			VALUES ($1, $2, $3, clock_timestamp() + $4::interval)`
-		_, err = tx.Exec(ctx, insert, digest(token), email, target.String(), s.verifyTTL)
+			INSERT INTO registration_requests (token_hash, email, redirect_url, locale, expires_at)
+			VALUES ($1, $2, $3, $4, clock_timestamp() + $5::interval)`
+		_, err = tx.Exec(ctx, insert, digest(token), email, target.String(), locale, s.verifyTTL)
 
 		return err
 	})
