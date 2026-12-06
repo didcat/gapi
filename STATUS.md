@@ -1,3 +1,10 @@
+# Optional user profile picture
+
+Active. Store an optional image URL on each user and include it in session exchange and current-user responses when set.
+
+1. Done. The additive PostgreSQL migration passed the upgrade test with both an existing user and a new user. Both have a NULL picture URL by default.
+2. Read the field into the user model from both auth queries. Test the populated and absent JSON forms, document them, and run the full Go and PostgreSQL checks.
+
 # Passwordless registration and sign-in
 
 Implemented and awaiting human acceptance. Earlier work passed human validation.
