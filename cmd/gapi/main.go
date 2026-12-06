@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"did.cat/gapi/internal/api"
+	"did.cat/gapi/internal/api/router"
 	"did.cat/gapi/internal/config"
 	"did.cat/gapi/internal/postgres"
 	"did.cat/gapi/internal/server"
@@ -41,5 +41,5 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
-	return server.Listen(ctx, cfg.Address, api.Routes(pool.Ping))
+	return server.Listen(ctx, cfg.Address, router.Routes(pool.Ping))
 }

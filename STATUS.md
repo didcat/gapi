@@ -1,21 +1,17 @@
-# Docker Compose
+# Scoped API keys
 
-Implemented and awaiting human validation. `make up` builds the non-root gapi image and waits for readiness against a dedicated PostgreSQL 18 database. The API is published on loopback at `PORT` (default 8080). `make down` preserves the database and password volumes.
+Docker Compose, local environment settings and the Fiber migration passed human validation.
 
-A clean Compose startup, `make check`, the tagged Go integration tests against the Compose database and `sh tests/compose.sh` passed. The Compose test verified probe responses during a database outage and read back a saved row after teardown and restart. Next, confirm the workflow in the usual development checkout.
+Protect GET and HEAD on both probes with a live PostgreSQL check for `metrics:read`. Use `X-API-Key` before probe validation, allow browser preflights, and return 401 for missing, invalid or revoked keys, 403 for insufficient scope and 503 if verification fails. Operators manage keys with SQL. Compose provisions its own key once.
 
-# Local environment
+## Implementation and commit plan
 
-Implemented and awaiting validation with the user's PostgreSQL instance. The public `.env.example` provides separate localhost URLs for `gapi` and `gapi_test`. The Git-ignored local `.env` has mode 0600. `make run` loads `DATABASE_URL` and `PORT` from the production section. `make integration` loads `GAPI_TEST_DATABASE_URL` from the testing section. Exported settings take precedence.
+1. Move route registration into `internal/api/router` and keep the probe module together.
+2. Apply embedded forward-only SQL migrations transactionally before listening. Serialize concurrent launches and create the key table.
+3. Add PostgreSQL scope verification, the HTTP guard and operator SQL.
+4. Provision a persistent Compose key and use it for Docker readiness.
+5. Wire the guard into both probes, update callers and test revocation across requests.
 
-`make check` passed. Both Make targets loaded their expected settings from a copy of the example. With a disposable PostgreSQL 18 instance and separate fixture settings, `make run` returned 200 on readiness and `make integration` passed.
+Verify each slice with its focused tests. Finish with `make check`, tagged integration tests against disposable PostgreSQL and the Compose smoke test.
 
-# Fiber HTTP migration
-
-Implemented and awaiting human validation. gapi serves the health and readiness probes with Fiber v3.5.0 and its CORS middleware. Request validation preserves the didcat origin restrictions and the existing preflight rejection codes.
-
-The listener drains active requests for ten seconds and closes outstanding connections at the deadline. After a client disconnects, a readiness check can continue until its two-second deadline. Fiber returns 501 for unregistered HTTP verbs and emits CORS grants on ordinary cross-origin responses and successful preflights.
-
-`make build`, `make check`, the unit suite on Go 1.25.0 and `make integration` against disposable PostgreSQL 18 passed. The integration suite verified process startup, readiness and SIGTERM. The vulnerability scan reported zero reachable findings and eleven module-level advisories outside the detected call paths.
-
-Next, review the browser and shutdown behavior for acceptance.
+The router move passed `go test ./...`. Startup migrations are next.
