@@ -30,7 +30,7 @@ sql 'CREATE TABLE compose_test (value integer)'
 sql 'INSERT INTO compose_test VALUES (42)'
 
 docker compose stop db
-test "$(probe -f "http://$addr/v1/health")" = '{"data":{"status":"ok"}}'
+test "$(probe -o /dev/null -w '%{http_code}' "http://$addr/v1/health")" = 503
 test "$(probe -o /dev/null -w '%{http_code}' "http://$addr/v1/ready")" = 503
 
 make down
@@ -39,3 +39,12 @@ test -z "$containers"
 make up
 test "$(sql 'SELECT value FROM compose_test')" = 42
 test "$(sql 'SELECT count(*) FROM api_keys')" = 1
+
+addr=$(docker compose port gapi 8080)
+sql 'UPDATE api_keys SET revoked_at = now()'
+test "$(probe -o /dev/null -w '%{http_code}' "http://$addr/v1/ready")" = 401
+make down
+docker compose up --detach
+addr=$(docker compose port gapi 8080)
+test "$(probe --retry 5 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' "http://$addr/v1/health")" = 401
+test "$(sql 'SELECT count(*) FROM api_keys WHERE revoked_at IS NULL')" = 0

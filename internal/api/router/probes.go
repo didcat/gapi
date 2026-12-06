@@ -12,9 +12,9 @@ import (
 const readyTimeout = 2 * time.Second
 const probeMethods = "GET, HEAD, OPTIONS"
 
-func Probes(app *fiber.App, reads []string, preflight fiber.Handler, ping func(context.Context) error) {
+func Probes(app *fiber.App, reads []string, authorize, preflight fiber.Handler, ping func(context.Context) error) {
 	probe := func(path string, read fiber.Handler) {
-		app.Add(reads, path, validateProbe, read)
+		app.Add(reads, path, authorize, validateProbe, read)
 		app.Options(path, validateProbe, func(c fiber.Ctx) error {
 			c.Set(fiber.HeaderAllow, probeMethods)
 

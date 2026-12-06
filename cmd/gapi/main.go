@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"did.cat/gapi/internal/api"
+	"did.cat/gapi/internal/apikey"
 	"did.cat/gapi/internal/config"
 	"did.cat/gapi/internal/postgres"
 	"did.cat/gapi/internal/server"
@@ -45,5 +46,5 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	return server.Listen(ctx, cfg.Address, api.Routes(pool.Ping))
+	return server.Listen(ctx, cfg.Address, api.Routes(pool.Ping, apikey.NewVerifier(pool)))
 }

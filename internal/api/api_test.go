@@ -13,15 +13,34 @@ import (
 	"testing"
 	"time"
 
+	"did.cat/gapi/internal/apikey"
 	"did.cat/gapi/internal/server"
 
 	"github.com/gofiber/fiber/v3"
 )
 
+const testKey = "probe-test"
+
+func verifyTestKey(_ context.Context, key, scope string) error {
+	if key != testKey || scope != apikey.MetricsRead {
+		return apikey.ErrInvalid
+	}
+
+	return nil
+}
+
 func probeClient(t *testing.T, ping func(context.Context) error) func(*http.Request) (*http.Response, string) {
 	t.Helper()
 
-	return routeClient(t, Routes(ping))
+	send := routeClient(t, Routes(ping, verifyTestKey))
+
+	return func(r *http.Request) (*http.Response, string) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			r.Header.Set(keyHeader, testKey)
+		}
+
+		return send(r)
+	}
 }
 
 func routeClient(t *testing.T, routes func(*fiber.App)) func(*http.Request) (*http.Response, string) {
@@ -175,7 +194,7 @@ func TestReadinessUsesRequestContext(t *testing.T) {
 		}
 
 		return ctx.Err()
-	})
+	}, verifyTestKey)
 
 	send := routeClient(t, func(app *fiber.App) {
 		app.Use(func(c fiber.Ctx) error {
@@ -187,8 +206,28 @@ func TestReadinessUsesRequestContext(t *testing.T) {
 		routes(app)
 	})
 
-	res, _ := send(httptest.NewRequest(http.MethodGet, "/v1/ready", nil))
+	r := httptest.NewRequest(http.MethodGet, "/v1/ready", nil)
+	r.Header.Set(keyHeader, testKey)
+	res, _ := send(r)
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("got %d", res.StatusCode)
+	}
+}
+
+func TestProbesAuthorizeBeforeValidation(t *testing.T) {
+	send := routeClient(t, Routes(func(context.Context) error {
+		t.Error("unauthorized request reached the readiness check")
+
+		return nil
+	}, verifyTestKey))
+
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		for _, path := range []string{"/v1/health", "/v1/ready"} {
+			r := httptest.NewRequest(method, path+"?invalid=1", nil)
+			res, _ := send(r)
+			if res.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("%s %s: got %d", method, path, res.StatusCode)
+			}
+		}
 	}
 }

@@ -16,4 +16,6 @@ Verify each slice with its focused tests. Finish with `make check`, tagged integ
 
 Only the probe routes and handlers belong in `internal/api/router`. API assembly, middleware, responses and HTTP contract tests live outside it.
 
-The migrations, SQL issuance and live scope lookup passed `go test ./...` and `make integration` against disposable PostgreSQL 18. Concurrent startup, atomic retry, scope denial and revocation passed. All 57 cat names match the original list. The HTTP guard and X-API-Key preflights passed the unit suite. The Compose smoke test verified Docker readiness, mode 0600 and a single key after restart. Route integration and the final gate are next.
+Both probe routes now enforce the scope. `make check`, `make integration` on disposable PostgreSQL 18 and `sh tests/compose.sh` passed. These covered concurrent migrations, rollback and retry, immediate revocation, a database outage and restart with a revoked Compose key. The scan found zero reachable vulnerabilities and eleven module-level advisories. All 57 cat names match the original list.
+
+Next, introduce a registry of defined scopes, seed `metrics:read`, and accept keys with zero grants. Verify that unknown scopes are rejected and additional defined scopes work without issuer changes, then repeat the final gate.
