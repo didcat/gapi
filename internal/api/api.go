@@ -10,10 +10,12 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-func Routes(ping func(context.Context) error, verify apikey.Verifier) func(*fiber.App) {
+func Routes(ping func(context.Context) error, verify apikey.Verifier, auth *Auth) func(*fiber.App) {
 	return func(app *fiber.App) {
 		reads := []string{fiber.MethodGet, fiber.MethodHead}
 		access, preflight := corsHandlers(reads)
+
+		auth.routes(app)
 
 		app.Use(access)
 		router.Probes(app, reads, requireScope(verify, apikey.MetricsRead), preflight, ping)
