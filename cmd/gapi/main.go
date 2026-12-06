@@ -41,5 +41,9 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
+	if err := postgres.Migrate(ctx, pool); err != nil {
+		return err
+	}
+
 	return server.Listen(ctx, cfg.Address, router.Routes(pool.Ping))
 }

@@ -3,3 +3,4 @@
 !go.sum
 !cmd/**/*.go
 !internal/**/*.go
+!internal/postgres/migrations/*.sql

@@ -10,7 +10,7 @@ On a fresh checkout, copy `.env.example` to `.env`, set the database URLs, and r
 DATABASE_URL=postgresql://localhost/gapi make run
 ```
 
-`DATABASE_URL` is required and accepts pgx pool settings such as `pool_max_conns`. `PORT` defaults to 8080. The service verifies PostgreSQL before listening. SIGINT and SIGTERM allow active HTTP requests ten seconds to finish.
+`DATABASE_URL` is required and accepts pgx pool settings such as `pool_max_conns`. `PORT` defaults to 8080. Before listening, gapi connects to PostgreSQL and applies pending SQL files from `internal/postgres/migrations` in filename order. The binary embeds these files. Concurrent launches share a migration lock, and PostgreSQL commits the changes and their `schema_migrations` entries together. Add the next numbered file for each schema change. SIGINT and SIGTERM allow active HTTP requests ten seconds to finish.
 
 | Probe | Success | Database unavailable |
 | --- | --- | --- |

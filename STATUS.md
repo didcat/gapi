@@ -8,10 +8,10 @@ Protect GET and HEAD on both probes with a live PostgreSQL check for `metrics:re
 
 1. Move route registration into `internal/api/router` and keep the probe module together.
 2. Apply embedded forward-only SQL migrations transactionally before listening. Serialize concurrent launches and create the key table.
-3. Add PostgreSQL scope verification, the HTTP guard and operator SQL.
+3. Issue `did:<cat-name>:<purpose>:<unique-id>` keys in SQL using the original cat list and a 32-byte base64url suffix from pgcrypto. Add PostgreSQL scope verification and the HTTP guard.
 4. Provision a persistent Compose key and use it for Docker readiness.
 5. Wire the guard into both probes, update callers and test revocation across requests.
 
 Verify each slice with its focused tests. Finish with `make check`, tagged integration tests against disposable PostgreSQL and the Compose smoke test.
 
-The router move passed `go test ./...`. Startup migrations are next.
+The router move and startup migrations passed `go test ./...` and `make integration` against disposable PostgreSQL 18. Concurrent launches applied the schema once. A failed migration rolled back and succeeded on retry. SQL key issuance is next.
