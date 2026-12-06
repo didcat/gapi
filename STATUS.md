@@ -7,7 +7,7 @@ Completion requires public registration with no user row until a valid email lin
 ## Implementation and commit plan
 
 1. Done. Redirect parsing and path glob tests pass, including rejection of wildcard hosts, ambiguous paths and external domains.
-2. Rebuild the reusable email layout, localized registration message and Resend transport. Test rendering and provider outcomes.
+2. The reusable HTML and plain-text layout passes rendering and escaping tests. Localized messages and delivery are next.
 3. Add migrations and transactional verification/session persistence. Exercise expiration, rollback and concurrency against disposable PostgreSQL.
 4. Configure the public API origin, mail settings and token lifetimes. Add public, rate-limited routes and wire them into the service.
 5. Verify the complete HTTP flow, document application and operator setup, and run the final Go and database checks.
