@@ -4,7 +4,7 @@ Active. Implement multipart `PATCH /v1/auth/me` for username, display name, bio 
 
 1. Done. Signed uploads, public readback and deletion passed against a disposable S3-compatible bucket. The client is wired into gapi.
 2. Done. Managed keys and authenticated partial updates passed PostgreSQL race tests for concurrent changes, rollback, expiry and uncertain commits.
-3. Bounded JPEG and PNG validation and re-encoding pass focused tests. Multipart parsing and routing follow.
+3. Multipart parsing passes transport tests for omitted and empty fields, rejected fields and streamed limits. Mount the authenticated PATCH alongside GET.
 4. Test the full HTTP update, replacement, removal and failure paths. Document setup and semantics, then run the Go and database gates.
 
 # Passwordless registration and sign-in
