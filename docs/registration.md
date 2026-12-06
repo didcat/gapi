@@ -31,6 +31,9 @@ The response is `202 {"data":{"status":"accepted"}}` for both new and existing a
     "user": {
       "id": 42,
       "email": "reader@example.org",
+      "username": "eixeritfelixb7k2m9",
+      "display_name": "eixeritfelixb7k2m9",
+      "bio": "",
       "verified_at": "2026-12-05T15:00:00Z"
     },
     "token": "<session-token>",
@@ -42,6 +45,16 @@ The response is `202 {"data":{"status":"accepted"}}` for both new and existing a
 `data.token` is the session credential for the returned user. Keep it private. The API generates each credential from 32 cryptographically random bytes and stores SHA-256 hashes. The session lifetime starts at verification. If an exchange token expires, has been used or its successful response is lost, request a fresh email link.
 
 On the callback, exchange promptly and remove the token from the address bar before loading other resources. Return `Referrer-Policy: no-referrer` and `Cache-Control: no-store` on the callback page. Exclude query strings, redirect locations and credential-bearing bodies from access logs, tracing and analytics on both applications and their proxies. A mail scanner that follows GET links can consume a verification link before the recipient opens it.
+
+## Profile defaults
+
+First verification generates a username from an adjective in the email's language (`en`, `pt` or `ca`), a cat name and six random letters or digits, joined without separators. For example, a Catalan email can produce `eixeritfelixb7k2m9`. Accounts and pending links created before gapi recorded the request locale use English for this initial assignment. Later sign-ins preserve the existing profile.
+
+| Field | Rule | Initial value |
+| --- | --- | --- |
+| `username` | Required, 3–32 ASCII letters or digits, unique regardless of case | Generated username |
+| `display_name` | 1–64 characters | The username |
+| `bio` | 0–500 characters | Empty string |
 
 ## Read the current user
 
@@ -60,6 +73,9 @@ An active session returns HTTP 200 with `Cache-Control: no-store` and the user's
   "data": {
     "id": 42,
     "email": "reader@example.org",
+    "username": "eixeritfelixb7k2m9",
+    "display_name": "eixeritfelixb7k2m9",
+    "bio": "",
     "verified_at": "2026-12-05T15:00:00Z",
     "profile_picture_url": "https://cdn.example.org/profiles/42.jpg"
   }

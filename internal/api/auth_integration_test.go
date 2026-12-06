@@ -117,7 +117,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 
 	cfg := config.Auth{
 		Origin: "https://api.did.cat", VerificationTTL: time.Minute, ExchangeTTL: time.Minute,
-		SessionTTL: time.Hour, DefaultLocale: "en", ResendKey: "test", Sender: "no-reply@example.org",
+		SessionTTL: time.Hour, DefaultLocale: "pt", ResendKey: "test", Sender: "no-reply@example.org",
 	}
 
 	messages := make(chan email.Message, 4)
@@ -207,7 +207,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	}
 
 	links := regexp.MustCompile(`https://[^()\s]+`)
-	verifyPath := func() string {
+	verifyPath := func(locale string) string {
 		t.Helper()
 
 		var msg email.Message
@@ -222,8 +222,8 @@ func TestScopedRegistrationFlow(t *testing.T) {
 		if err != nil || u.Scheme+"://"+u.Host != cfg.Origin || u.Path != "/v1/auth/verify" || u.Query().Get("token") == "" {
 			t.Fatal("expected the configured API verification link")
 		}
-		if !strings.Contains(msg.HTML, link) || !strings.Contains(msg.HTML, `lang="ca"`) {
-			t.Fatal("expected the same verification link in the Catalan HTML email")
+		if !strings.Contains(msg.HTML, link) || !strings.Contains(msg.HTML, `lang="`+locale+`"`) {
+			t.Fatal("expected the same verification link in the localized HTML email")
 		}
 
 		return u.RequestURI()
@@ -239,14 +239,14 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	post(register, payload, "", 401)
 	post(register, payload, verifyKey, 403)
 	post(register, payload, registerKey, 503)
-	failed := verifyPath()
+	failed := verifyPath("ca")
 	_, denied := request("GET", failed, "", nil, 400)
 	if !strings.Contains(denied, `"code":"invalid_token"`) {
 		t.Fatal("expected the undelivered link to be invalid")
 	}
 
 	_, first := post(register, payload, registerKey, 202)
-	path := verifyPath()
+	path := verifyPath("ca")
 	request("HEAD", path, "", nil, 405)
 	header, _ := request("GET", path, "", nil, 303)
 	if header.Get("Cache-Control") != "no-store" || header.Get("Referrer-Policy") != "no-referrer" {
@@ -267,23 +267,51 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	post(exchange, body, "", 401)
 	post(exchange, body, registerKey, 403)
 	post(exchange, body, revoked, 401)
-	_, data := post(exchange, body, verifyKey, 200)
-	var result struct {
-		Data struct {
-			Token     string
-			ExpiresAt time.Time `json:"expires_at"`
-			User      registration.User
-		}
+	type user struct {
+		ID                int64           `json:"id"`
+		Email             string          `json:"email"`
+		VerifiedAt        time.Time       `json:"verified_at"`
+		Username          string          `json:"username"`
+		DisplayName       string          `json:"display_name"`
+		Bio               *string         `json:"bio"`
+		ProfilePictureURL json.RawMessage `json:"profile_picture_url"`
 	}
-	decoder := json.NewDecoder(strings.NewReader(data))
-	decoder.DisallowUnknownFields()
 
-	if decoder.Decode(&result) != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
-		result.Data.Token == "" || !result.Data.ExpiresAt.After(time.Now()) ||
-		result.Data.User.ID <= 0 || result.Data.User.Email != address || result.Data.User.VerifiedAt.IsZero() {
-		t.Fatal("session exchange omitted the active bearer or verified user")
+	type session struct {
+		Token     string    `json:"token"`
+		ExpiresAt time.Time `json:"expires_at"`
+		User      user      `json:"user"`
 	}
-	if result.Data.User.ProfilePictureURL == nil || *result.Data.User.ProfilePictureURL != picture {
+
+	exchangeToken := func(body string) session {
+		t.Helper()
+
+		_, data := post(exchange, body, verifyKey, 200)
+		var result struct {
+			Data session `json:"data"`
+		}
+		decoder := json.NewDecoder(strings.NewReader(data))
+		decoder.DisallowUnknownFields()
+
+		if decoder.Decode(&result) != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
+			result.Data.Token == "" || !result.Data.ExpiresAt.After(time.Now()) ||
+			result.Data.User.ID <= 0 || result.Data.User.Email != address || result.Data.User.VerifiedAt.IsZero() {
+			t.Fatal("session exchange omitted the active bearer or verified user")
+		}
+
+		return result.Data
+	}
+
+	firstSession := exchangeToken(body)
+	newUser := firstSession.User
+	catalanName := regexp.MustCompile(`^(valent|eixerit|content|tranquil)[a-zA-Z]+[a-zA-Z0-9]{6}$`)
+	if !catalanName.MatchString(newUser.Username) || len(newUser.Username) > 32 ||
+		newUser.DisplayName != newUser.Username || newUser.Bio == nil || *newUser.Bio != "" {
+		t.Fatal("incorrect Catalan username, initial display name or bio")
+	}
+
+	var stored string
+	if err := json.Unmarshal(newUser.ProfilePictureURL, &stored); err != nil || stored != picture {
 		t.Fatal("session exchange omitted the stored profile picture")
 	}
 
@@ -301,7 +329,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	preflight("/v1/auth/verify", "GET", "Authorization", 403)
 	preflight("/v1/auth/verify", "GET", keyHeader, 403)
 
-	bearer := "Bearer " + result.Data.Token
+	bearer := "Bearer " + firstSession.Token
 	request("GET", me, "", http.Header{"Authorization": {bearer}}, 401)
 	request("GET", me, "", http.Header{keyHeader: {registerKey}, "Authorization": {bearer}}, 403)
 	request("GET", me, "", http.Header{keyHeader: {verifyKey}, "Authorization": {"Bearer " + u.Query().Get("token")}}, 401)
@@ -311,32 +339,28 @@ func TestScopedRegistrationFlow(t *testing.T) {
 		t.Fatal("missing session challenge")
 	}
 
-	getPicture := func() json.RawMessage {
+	getPicture := func(bearer string, want user) json.RawMessage {
 		t.Helper()
 
 		header, profile := request("GET", me, "", http.Header{keyHeader: {verifyKey}, "Authorization": {bearer}}, 200)
 		var current struct {
-			Data struct {
-				ID                int64           `json:"id"`
-				Email             string          `json:"email"`
-				VerifiedAt        time.Time       `json:"verified_at"`
-				ProfilePictureURL json.RawMessage `json:"profile_picture_url"`
-			} `json:"data"`
+			Data user `json:"data"`
 		}
 
 		decoder := json.NewDecoder(strings.NewReader(profile))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&current); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
-			header.Get("Cache-Control") != "no-store" || current.Data.ID != result.Data.User.ID ||
-			current.Data.Email != address || !current.Data.VerifiedAt.Equal(result.Data.User.VerifiedAt) {
+			header.Get("Cache-Control") != "no-store" || current.Data.ID != want.ID ||
+			current.Data.Email != address || !current.Data.VerifiedAt.Equal(want.VerifiedAt) ||
+			current.Data.Username != want.Username || current.Data.DisplayName != want.DisplayName ||
+			current.Data.Bio == nil || *current.Data.Bio != *want.Bio {
 			t.Fatal("current-user response did not match the verified user")
 		}
 
 		return current.Data.ProfilePictureURL
 	}
 
-	var stored string
-	if err := json.Unmarshal(getPicture(), &stored); err != nil || stored != picture {
+	if err := json.Unmarshal(getPicture(bearer, newUser), &stored); err != nil || stored != picture {
 		t.Fatal("current-user response omitted the stored profile picture")
 	}
 
@@ -344,7 +368,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 		t.Fatal("cannot clear the verified user's profile picture")
 	}
 
-	if getPicture() != nil {
+	if getPicture(bearer, newUser) != nil {
 		t.Fatal("current-user response included a cleared profile picture")
 	}
 
@@ -367,8 +391,32 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	headers.Set(keyHeader, verifyKey)
 	request("GET", me, "", headers, 401)
 
-	_, existing := post(register, payload, registerKey, 202)
-	if existing != first || verifyPath() == path {
+	const customize = "UPDATE users SET username = 'CustomCat', display_name = 'Custom Cat', bio = 'Hello!' WHERE id = $1"
+	if tag, err := pool.Exec(ctx, customize, newUser.ID); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("cannot customize verified user")
+	}
+
+	defaultLocale := strings.Replace(payload, `,"locale":"ca"`, "", 1)
+	_, existing := post(register, defaultLocale, registerKey, 202)
+	repeatPath := verifyPath("pt")
+	if existing != first || repeatPath == path {
 		t.Fatal("existing user did not receive an equivalent response and a fresh verification link")
+	}
+
+	header, _ = request("GET", repeatPath, "", nil, 303)
+	location, err := url.Parse(header.Get("Location"))
+	if err != nil || location.Query().Get("token") == "" {
+		t.Fatal("missing exchange token for returning user")
+	}
+
+	secondSession := exchangeToken(`{"token":"` + location.Query().Get("token") + `"}`)
+	returning := secondSession.User
+	if returning.ID != newUser.ID || !returning.VerifiedAt.Equal(newUser.VerifiedAt) || returning.Username != "CustomCat" ||
+		returning.DisplayName != "Custom Cat" || returning.Bio == nil || *returning.Bio != "Hello!" {
+		t.Fatal("repeat sign-in changed the user identity or customized profile")
+	}
+
+	if getPicture("Bearer "+secondSession.Token, returning) != nil {
+		t.Fatal("returning user unexpectedly has a profile picture")
 	}
 }

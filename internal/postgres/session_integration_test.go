@@ -40,7 +40,9 @@ func TestRegistrationRedemption(t *testing.T) {
 	}
 
 	var user registration.User
-	if err := pool.QueryRow(ctx, "SELECT id, email, verified_at FROM users WHERE email = $1", registrationEmail).Scan(&user.ID, &user.Email, &user.VerifiedAt); err != nil {
+	const profile = "SELECT id, email, verified_at, username, display_name, bio FROM users WHERE email = $1"
+	row := pool.QueryRow(ctx, profile, registrationEmail)
+	if err := row.Scan(&user.ID, &user.Email, &user.VerifiedAt, &user.Username, &user.DisplayName, &user.Bio); err != nil {
 		t.Fatal(err)
 	}
 
