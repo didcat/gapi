@@ -9,7 +9,6 @@ Numbered SQL migrations run under a transaction and a shared startup lock before
 - `make check` passed unit tests, race tests, vet and govulncheck. The scan reported zero reachable vulnerabilities and eleven module-level advisories.
 - `make integration` passed on disposable PostgreSQL 18. It covered concurrent startup, migration rollback and retry, preservation of existing grants, rejection of undefined scopes, issuance with a newly registered scope and immediate HTTP revocation.
 - `sh tests/compose.sh` passed first setup, readiness, a database outage and restart with a revoked key.
+- The previously intermittent `TestRouteErrors` passed 250 consecutive runs. Rejected TCP uploads receive the response before a drain bounded to 500 ms or 256 KiB. The transport tests cover completed and stalled uploads. Forced shutdown closes the socket directly.
 
-One integration run hit an intermittent connection reset in `TestRouteErrors`. The complete rerun passed. The same reset reproduced five times in 60 runs on the original revision. It affects a client still uploading a chunked probe body when the server closes the rejected request.
-
-The previous Compose, local environment and Fiber work passed human validation. The scoped-key change is ready for operator acceptance. After acceptance, continue with the next assigned feature.
+The previous Compose, local environment and Fiber work passed human validation. Scoped keys and the transport fix are ready for operator acceptance. After acceptance, continue with the next assigned feature.

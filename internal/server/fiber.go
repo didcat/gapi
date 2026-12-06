@@ -31,14 +31,23 @@ func Serve(ctx context.Context, ln net.Listener, grace time.Duration, routes fun
 
 		c.SetContext(req)
 
-		return c.Next()
+		err := c.Next()
+
+		rejected := err != nil || c.Response().StatusCode() >= fiber.StatusBadRequest
+		if rejected && hasUpload(&c.Request().Header) {
+			if conn, ok := c.RequestCtx().Conn().(*uploadConn); ok {
+				conn.rejected.Store(true)
+			}
+		}
+
+		return err
 	})
 
 	routes(app)
 
 	srv := app.Server()
 	srv.HeaderReceived = func(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
-		if h.ContentLength() > 0 || h.ContentLength() == -1 {
+		if hasUpload(h) {
 			// The probes reject bodies without consuming the stream.
 			h.SetConnectionClose()
 		}
@@ -66,7 +75,7 @@ func Serve(ctx context.Context, ln net.Listener, grace time.Duration, routes fun
 	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
 	defer stop()
 
-	err := app.Listener(ln, fiber.ListenConfig{DisableStartupMessage: true})
+	err := app.Listener(uploadListener{ln}, fiber.ListenConfig{DisableStartupMessage: true})
 	drainErr := app.ShutdownWithTimeout(grace)
 	if errors.Is(drainErr, net.ErrClosed) {
 		drainErr = nil
@@ -75,10 +84,20 @@ func Serve(ctx context.Context, ln net.Listener, grace time.Duration, routes fun
 	if drainErr != nil {
 		mu.Lock()
 		for conn := range conns {
+			if tcp, ok := conn.(*uploadConn); ok {
+				conn = tcp.TCPConn
+			}
+
 			_ = conn.Close()
 		}
 		mu.Unlock()
 	}
 
 	return errors.Join(err, drainErr)
+}
+
+func hasUpload(h *fasthttp.RequestHeader) bool {
+	length := h.ContentLength()
+
+	return length > 0 || length == -1
 }
