@@ -24,8 +24,8 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 	cfg := cors.Config{AllowOriginsFunc: allowedOrigin, AllowMethods: reads}
 	allow := cors.New(cfg)
 
-	cfg.AllowHeaders = []string{fiber.HeaderContentType}
-	allowContentType := cors.New(cfg)
+	cfg.AllowHeaders = []string{fiber.HeaderContentType, keyHeader}
+	allowHeaders := cors.New(cfg)
 
 	access := func(c fiber.Ctx) error {
 		options := c.Method() == fiber.MethodOptions
@@ -67,7 +67,7 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 		}
 
 		if len(headers) > 0 {
-			return allowContentType(c)
+			return allowHeaders(c)
 		}
 
 		return allow(c)
@@ -79,7 +79,8 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 func allowedHeaders(headers []string) bool {
 	for _, line := range headers {
 		for name := range strings.SplitSeq(line, ",") {
-			if !strings.EqualFold(strings.Trim(name, " \t"), fiber.HeaderContentType) {
+			name = strings.Trim(name, " \t")
+			if !strings.EqualFold(name, fiber.HeaderContentType) && !strings.EqualFold(name, keyHeader) {
 				return false
 			}
 		}

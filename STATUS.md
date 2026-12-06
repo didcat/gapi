@@ -16,4 +16,4 @@ Verify each slice with its focused tests. Finish with `make check`, tagged integ
 
 Only the probe routes and handlers belong in `internal/api/router`. API assembly, middleware, responses and HTTP contract tests live outside it.
 
-The migrations, SQL issuance and live scope lookup passed `go test ./...` and `make integration` against disposable PostgreSQL 18. Concurrent startup, atomic retry, scope denial and revocation passed. All 57 cat names match the original list. The HTTP guard and Compose provisioning are next.
+The migrations, SQL issuance and live scope lookup passed `go test ./...` and `make integration` against disposable PostgreSQL 18. Concurrent startup, atomic retry, scope denial and revocation passed. All 57 cat names match the original list. The HTTP guard and X-API-Key preflights passed the unit suite, including rejection before handler execution. Compose provisioning and route integration are next.

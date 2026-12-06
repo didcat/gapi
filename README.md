@@ -17,7 +17,7 @@ DATABASE_URL=postgresql://localhost/gapi make run
 | `GET /v1/health` | 200 · `{"data":{"status":"ok"}}` | 200 |
 | `GET /v1/ready` | 200 · `{"data":{"status":"ready"}}` | 503 · `{"error":{"code":"not_ready","message":"Service is unavailable."}}` |
 
-Both probes support HEAD and accept empty requests without query parameters. Browser access is limited to HTTPS subdomains of `did.cat` on port 443. Probe preflights permit GET, HEAD and the Content-Type header.
+Both probes support HEAD and accept empty requests without query parameters. Browser access is limited to HTTPS subdomains of `did.cat` on port 443. Probe preflights permit GET and HEAD with the Content-Type and X-API-Key headers.
 
 ## API keys
 

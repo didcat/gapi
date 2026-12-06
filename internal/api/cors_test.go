@@ -74,6 +74,8 @@ func TestProbePreflight(t *testing.T) {
 		status                        int
 	}{
 		{"/v1/ready", app, "GET", "content-type", 204},
+		{"/v1/ready", app, "GET", "x-api-key", 204},
+		{"/v1/health", app, "HEAD", "X-Api-Key, content-type", 204},
 		{"/v1/ready", app, "HEAD", "", 204},
 		{"/v1/ready", app, "POST", "", 403},
 		{"/v1/ready", app, "GET", "content-type, x-extra", 403},
@@ -107,7 +109,7 @@ func TestProbePreflight(t *testing.T) {
 		if tc.status == 204 && tc.origin != "" {
 			methods = "GET, HEAD"
 			if tc.headers != "" {
-				headers = "Content-Type"
+				headers = "Content-Type, X-API-Key"
 			}
 		}
 
