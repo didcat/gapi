@@ -53,14 +53,15 @@ X-API-Key: <application-key-with-auth:verify>
 Authorization: Bearer <session-token>
 ```
 
-An active session returns HTTP 200 with `Cache-Control: no-store` and the user's current data.
+An active session returns HTTP 200 with `Cache-Control: no-store` and the user's current data. Both exchange and the current-user endpoint include `profile_picture_url` in the user object when an image URL is set. They omit the field when the user has no picture.
 
 ```json
 {
   "data": {
     "id": 42,
     "email": "reader@example.org",
-    "verified_at": "2026-12-05T15:00:00Z"
+    "verified_at": "2026-12-05T15:00:00Z",
+    "profile_picture_url": "https://cdn.example.org/profiles/42.jpg"
   }
 }
 ```

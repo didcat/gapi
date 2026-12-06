@@ -75,6 +75,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	const origin = "https://did.cat"
 	const callback = origin + "/app/accept?state=test"
 	const address = "subscriber@example.org"
+	const picture = "https://images.example.org/subscriber.jpg"
 	const register = "/v1/auth/register"
 	const exchange = "/v1/auth/exchange"
 	const me = "/v1/auth/me"
@@ -257,6 +258,11 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	}
 	request("GET", path, "", nil, 400)
 
+	const setPicture = "UPDATE users SET profile_picture_url = $1 WHERE email = $2"
+	if tag, err := pool.Exec(ctx, setPicture, picture, address); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("cannot set the verified user's profile picture")
+	}
+
 	body := `{"token":"` + u.Query().Get("token") + `"}`
 	post(exchange, body, "", 401)
 	post(exchange, body, registerKey, 403)
@@ -269,10 +275,18 @@ func TestScopedRegistrationFlow(t *testing.T) {
 			User      registration.User
 		}
 	}
-	if json.Unmarshal([]byte(data), &result) != nil || result.Data.Token == "" || !result.Data.ExpiresAt.After(time.Now()) ||
+	decoder := json.NewDecoder(strings.NewReader(data))
+	decoder.DisallowUnknownFields()
+
+	if decoder.Decode(&result) != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
+		result.Data.Token == "" || !result.Data.ExpiresAt.After(time.Now()) ||
 		result.Data.User.ID <= 0 || result.Data.User.Email != address || result.Data.User.VerifiedAt.IsZero() {
 		t.Fatal("session exchange omitted the active bearer or verified user")
 	}
+	if result.Data.User.ProfilePictureURL == nil || *result.Data.User.ProfilePictureURL != picture {
+		t.Fatal("session exchange omitted the stored profile picture")
+	}
+
 	post(exchange, body, verifyKey, 400)
 
 	for _, route := range []struct{ path, method string }{{me, "GET"}, {logout, "POST"}} {
@@ -297,21 +311,41 @@ func TestScopedRegistrationFlow(t *testing.T) {
 		t.Fatal("missing session challenge")
 	}
 
-	header, profile := request("GET", me, "", http.Header{keyHeader: {verifyKey}, "Authorization": {bearer}}, 200)
-	var current struct {
-		Data struct {
-			ID         int64     `json:"id"`
-			Email      string    `json:"email"`
-			VerifiedAt time.Time `json:"verified_at"`
-		} `json:"data"`
+	getPicture := func() json.RawMessage {
+		t.Helper()
+
+		header, profile := request("GET", me, "", http.Header{keyHeader: {verifyKey}, "Authorization": {bearer}}, 200)
+		var current struct {
+			Data struct {
+				ID                int64           `json:"id"`
+				Email             string          `json:"email"`
+				VerifiedAt        time.Time       `json:"verified_at"`
+				ProfilePictureURL json.RawMessage `json:"profile_picture_url"`
+			} `json:"data"`
+		}
+
+		decoder := json.NewDecoder(strings.NewReader(profile))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&current); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
+			header.Get("Cache-Control") != "no-store" || current.Data.ID != result.Data.User.ID ||
+			current.Data.Email != address || !current.Data.VerifiedAt.Equal(result.Data.User.VerifiedAt) {
+			t.Fatal("current-user response did not match the verified user")
+		}
+
+		return current.Data.ProfilePictureURL
 	}
 
-	decoder := json.NewDecoder(strings.NewReader(profile))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&current); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
-		header.Get("Cache-Control") != "no-store" || current.Data.ID != result.Data.User.ID ||
-		current.Data.Email != address || !current.Data.VerifiedAt.Equal(result.Data.User.VerifiedAt) {
-		t.Fatal("current-user response did not match the verified user")
+	var stored string
+	if err := json.Unmarshal(getPicture(), &stored); err != nil || stored != picture {
+		t.Fatal("current-user response omitted the stored profile picture")
+	}
+
+	if tag, err := pool.Exec(ctx, setPicture, nil, address); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("cannot clear the verified user's profile picture")
+	}
+
+	if getPicture() != nil {
+		t.Fatal("current-user response included a cleared profile picture")
 	}
 
 	headers := http.Header{"Origin": {origin}, "Authorization": {bearer}}

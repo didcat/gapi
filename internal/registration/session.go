@@ -10,9 +10,10 @@ import (
 )
 
 type User struct {
-	ID         int64     `json:"id"`
-	Email      string    `json:"email"`
-	VerifiedAt time.Time `json:"verified_at"`
+	ID                int64     `json:"id"`
+	Email             string    `json:"email"`
+	VerifiedAt        time.Time `json:"verified_at"`
+	ProfilePictureURL *string   `json:"profile_picture_url,omitempty"`
 }
 
 type Session struct {
@@ -102,9 +103,9 @@ func (s *Store) Exchange(ctx context.Context, token string) (Session, error) {
 			FROM users AS u
 			WHERE s.id = $2 AND u.id = s.user_id
 				AND s.exchange_expires_at > clock_timestamp() AND s.expires_at > clock_timestamp()
-			RETURNING s.expires_at, u.id, u.email, u.verified_at`
+			RETURNING s.expires_at, u.id, u.email, u.verified_at, u.profile_picture_url`
 		row := tx.QueryRow(ctx, swap, digest(session.Token), id)
-		err := row.Scan(&session.ExpiresAt, &session.User.ID, &session.User.Email, &session.User.VerifiedAt)
+		err := row.Scan(&session.ExpiresAt, &session.User.ID, &session.User.Email, &session.User.VerifiedAt, &session.User.ProfilePictureURL)
 
 		return tokenError(err)
 	})
@@ -121,11 +122,11 @@ func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
 	}
 
 	const find = `
-		SELECT u.id, u.email, u.verified_at
+		SELECT u.id, u.email, u.verified_at, u.profile_picture_url
 		FROM sessions AS s JOIN users AS u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > clock_timestamp()`
 	var user User
-	err := s.pool.QueryRow(ctx, find, digest(token)).Scan(&user.ID, &user.Email, &user.VerifiedAt)
+	err := s.pool.QueryRow(ctx, find, digest(token)).Scan(&user.ID, &user.Email, &user.VerifiedAt, &user.ProfilePictureURL)
 	if err != nil {
 		return User{}, tokenError(err)
 	}
