@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -42,6 +43,10 @@ func New(cfg config.Storage) *Client {
 	}
 }
 
+func ValidPictureKey(key string) bool {
+	return pictureKey.MatchString(key)
+}
+
 func NewKey(userID int64, contentType string) (string, error) {
 	ext := extension(contentType)
 	if userID < 1 || ext == "" {
@@ -66,7 +71,7 @@ func extension(contentType string) string {
 }
 
 func (c *Client) URL(key string) string {
-	if !pictureKey.MatchString(key) {
+	if c.cfg.PublicBaseURL == "" || !ValidPictureKey(key) {
 		return ""
 	}
 
@@ -86,13 +91,31 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 	return c.request(ctx, http.MethodDelete, key, "", nil)
 }
 
-func (c *Client) request(ctx context.Context, method, key, contentType string, body []byte) error {
-	if !pictureKey.MatchString(key) {
-		return errors.New("invalid profile picture key")
+func (c *Client) objectURL(key string) (*url.URL, error) {
+	if !ValidPictureKey(key) {
+		return nil, errors.New("invalid profile picture key")
 	}
 
-	object := c.cfg.Endpoint + "/" + c.cfg.Bucket + "/" + key
-	req, err := http.NewRequestWithContext(ctx, method, object, bytes.NewReader(body))
+	object, err := url.Parse(c.cfg.Endpoint + "/" + c.cfg.Bucket + "/" + key)
+	if err != nil {
+		return nil, errors.New("invalid storage endpoint")
+	}
+
+	port := object.Port()
+	if (object.Scheme == "https" && port == "443") || (object.Scheme == "http" && port == "80") {
+		object.Host = strings.TrimSuffix(object.Host, ":"+port)
+	}
+
+	return object, nil
+}
+
+func (c *Client) request(ctx context.Context, method, key, contentType string, body []byte) error {
+	object, err := c.objectURL(key)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, object.String(), bytes.NewReader(body))
 	if err != nil {
 		return errors.New("cannot create storage request")
 	}
