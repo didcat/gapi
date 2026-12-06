@@ -8,6 +8,10 @@ The PostgreSQL callback allowlist starts empty. Approve the receiving applicatio
 
 The API entry point mounts one file per routing module in `internal/api/router`. The auth module owns registration, verification and exchange routes. The probe module owns health and readiness. Verification emails use the path declared by the auth module.
 
+## Auth API key scopes
+
+The registry migration and its PostgreSQL 18 tests are complete. Existing keys retain their original grants. Next, enforce `auth:register` on registration and `auth:verify` on exchange. The emailed GET uses only its verification token. Verify the HTTP flow, then document the client contract and run the final Go and database gates.
+
 ## Validation
 
 - `make check` passed unit tests, race tests, vet and govulncheck. The scanner found zero reachable vulnerabilities and eleven advisories in required modules.

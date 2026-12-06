@@ -70,21 +70,37 @@ func TestScopedKeyLifecycle(t *testing.T) {
 	}
 }
 
-func TestScopeRegistry(t *testing.T) {
-	pool := testSchema(t)
-	ctx := t.Context()
+func migrationsThrough(t *testing.T, last string) fstest.MapFS {
+	t.Helper()
+
+	entries, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	before := fstest.MapFS{}
-	for _, path := range []string{"migrations/0001_api_keys.sql", "migrations/0002_issue_api_key.sql"} {
+	for _, entry := range entries {
+		path := "migrations/" + entry.Name()
 		body, err := migrations.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		before[path] = &fstest.MapFile{Data: body}
+		if entry.Name() == last {
+			return before
+		}
 	}
 
-	if err := migrate(ctx, pool, before); err != nil {
+	t.Fatalf("missing migration %q", last)
+
+	return nil
+}
+
+func TestScopeRegistry(t *testing.T) {
+	pool := testSchema(t)
+	ctx := t.Context()
+	if err := migrate(ctx, pool, migrationsThrough(t, "0002_issue_api_key.sql")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -139,5 +155,61 @@ func TestScopeRegistry(t *testing.T) {
 
 	if err := verify(ctx, key, apikey.MetricsRead); !errors.Is(err, apikey.ErrScope) {
 		t.Fatalf("expected a valid key with no grants, got %v", err)
+	}
+}
+
+func TestAuthScopeRegistry(t *testing.T) {
+	pool := testSchema(t)
+	ctx := t.Context()
+	if err := migrate(ctx, pool, migrationsThrough(t, "0004_registration.sql")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := pool.Exec(ctx, "INSERT INTO api_scopes (name) VALUES ($1)", apikey.AuthVerify); err != nil {
+		t.Fatal(err)
+	}
+
+	const issue = "SELECT api_key, fingerprint FROM issue_api_key('scope-test', ARRAY[$1::text])"
+	var existing, fingerprint string
+	if err := pool.QueryRow(ctx, issue, apikey.MetricsRead).Scan(&existing, &fingerprint); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+
+	verify := apikey.NewVerifier(pool)
+	if err := verify(ctx, existing, apikey.MetricsRead); err != nil {
+		t.Fatalf("existing metrics grant lost: %v", err)
+	}
+
+	for _, grant := range []struct{ allow, deny string }{
+		{apikey.AuthRegister, apikey.AuthVerify},
+		{apikey.AuthVerify, apikey.AuthRegister},
+	} {
+		if err := verify(ctx, existing, grant.allow); !errors.Is(err, apikey.ErrScope) {
+			t.Fatalf("existing key gained %s: %v", grant.allow, err)
+		}
+
+		var key string
+		if err := pool.QueryRow(ctx, issue, grant.allow).Scan(&key, &fingerprint); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := verify(ctx, key, grant.allow); err != nil {
+			t.Fatalf("expected %s: %v", grant.allow, err)
+		}
+		if err := verify(ctx, key, grant.deny); !errors.Is(err, apikey.ErrScope) {
+			t.Fatalf("single-scope key gained %s: %v", grant.deny, err)
+		}
+
+		if _, err := pool.Exec(ctx, "UPDATE api_keys SET revoked_at = now() WHERE key_hash = decode($1, 'hex')", fingerprint); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := verify(ctx, key, grant.allow); !errors.Is(err, apikey.ErrInvalid) {
+			t.Fatalf("expected revoked key to lose %s: %v", grant.allow, err)
+		}
 	}
 }
