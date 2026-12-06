@@ -20,7 +20,8 @@ func Routes(ping func(context.Context) error, verify apikey.Verifier, auth *Auth
 			return requireScope(verify, scope)
 		}
 
-		router.Auth(app, authAccess, require, auth.register, auth.verify, auth.exchange, auth.me)
+		router.Auth(app, authAccess, require, auth.register, auth.verify, auth.exchange,
+			withSessionToken(auth.me), withSessionToken(auth.logout))
 
 		reads := []string{fiber.MethodGet, fiber.MethodHead}
 		access, preflight := corsHandlers(reads)

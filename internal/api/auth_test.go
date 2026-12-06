@@ -23,6 +23,7 @@ func TestAuthRateLimits(t *testing.T) {
 		{"GET", "/v1/auth/verify", 30, http.StatusBadRequest},
 		{"POST", "/v1/auth/exchange", 30, http.StatusUnauthorized},
 		{"GET", "/v1/auth/me", 30, http.StatusUnauthorized},
+		{"POST", "/v1/auth/logout", 30, http.StatusUnauthorized},
 	} {
 		for i := range route.limit + 1 {
 			r := httptest.NewRequest(route.method, route.path, nil)

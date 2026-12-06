@@ -78,6 +78,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	const register = "/v1/auth/register"
 	const exchange = "/v1/auth/exchange"
 	const me = "/v1/auth/me"
+	const logout = "/v1/auth/logout"
 	const payload = `{"email":"` + address + `","redirect_url":"` + callback + `","locale":"ca"}`
 
 	ctx := t.Context()
@@ -274,11 +275,14 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	}
 	post(exchange, body, verifyKey, 400)
 
-	header = preflight(me, "GET", "Authorization, X-API-Key", 204)
-	allowed := strings.ToLower(header.Get("Access-Control-Allow-Headers"))
-	if header.Get("Access-Control-Allow-Origin") != origin || header.Get("Access-Control-Allow-Methods") != "GET" ||
-		!strings.Contains(allowed, "authorization") || !strings.Contains(allowed, "x-api-key") {
-		t.Fatal("current-user preflight omitted required permissions")
+	for _, route := range []struct{ path, method string }{{me, "GET"}, {logout, "POST"}} {
+		header := preflight(route.path, route.method, "Authorization, X-API-Key", 204)
+		allowed := strings.ToLower(header.Get("Access-Control-Allow-Headers"))
+
+		if header.Get("Access-Control-Allow-Origin") != origin || header.Get("Access-Control-Allow-Methods") != route.method ||
+			!strings.Contains(allowed, "authorization") || !strings.Contains(allowed, "x-api-key") {
+			t.Fatalf("%s preflight omitted required permissions", route.path)
+		}
 	}
 	preflight("/v1/auth/verify", "GET", "Authorization", 403)
 	preflight("/v1/auth/verify", "GET", keyHeader, 403)
@@ -309,6 +313,25 @@ func TestScopedRegistrationFlow(t *testing.T) {
 		current.Data.Email != address || !current.Data.VerifiedAt.Equal(result.Data.User.VerifiedAt) {
 		t.Fatal("current-user response did not match the verified user")
 	}
+
+	headers := http.Header{"Origin": {origin}, "Authorization": {bearer}}
+	request("POST", logout, "", headers, 401)
+	headers.Set(keyHeader, verifyKey)
+	request("POST", logout, "", headers, 403)
+	post(logout, "", registerKey, 401)
+
+	headers.Set(keyHeader, registerKey)
+	request("POST", logout+"?unexpected=1", "", headers, 400)
+	request("POST", logout, "{}", headers, 400)
+
+	header, reply := request("POST", logout, "", headers, 204)
+	if reply != "" || header.Get("Cache-Control") != "no-store" {
+		t.Fatal("expected an empty, uncached logout response")
+	}
+
+	request("POST", logout, "", headers, 401)
+	headers.Set(keyHeader, verifyKey)
+	request("GET", me, "", headers, 401)
 
 	_, existing := post(register, payload, registerKey, 202)
 	if existing != first || verifyPath() == path {

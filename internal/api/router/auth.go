@@ -16,7 +16,7 @@ func Auth(
 	app *fiber.App,
 	cors func(string, ...string) (fiber.Handler, fiber.Handler),
 	require func(string) fiber.Handler,
-	register, verify, exchange, me fiber.Handler,
+	register, verify, exchange, me, logout fiber.Handler,
 ) {
 	add := func(method, path string, max int, authorize, handler fiber.Handler, headers ...string) {
 		access, preflight := cors(method, headers...)
@@ -39,6 +39,7 @@ func Auth(
 	add(fiber.MethodGet, VerifyEmailPath, 30, fiber.Ctx.Next, verify, fiber.HeaderContentType)
 	add(fiber.MethodPost, "/v1/auth/exchange", 30, require(apikey.AuthVerify), exchange, fiber.HeaderContentType, apikey.Header)
 	add(fiber.MethodGet, "/v1/auth/me", 30, require(apikey.AuthVerify), me, apikey.Header, fiber.HeaderAuthorization)
+	add(fiber.MethodPost, "/v1/auth/logout", 30, require(apikey.AuthRegister), logout, apikey.Header, fiber.HeaderAuthorization)
 }
 
 func rateLimited(c fiber.Ctx) error {

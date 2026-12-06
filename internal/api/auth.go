@@ -134,38 +134,57 @@ func (a *Auth) exchange(c fiber.Ctx) error {
 	}{Data: session})
 }
 
-func (a *Auth) me(c fiber.Ctx) error {
-	req := c.Request()
-	if len(req.URI().QueryString()) > 0 || req.Header.ContentLength() > 0 || c.Get(fiber.HeaderTransferEncoding) != "" {
-		return invalidRequest(c)
-	}
+func withSessionToken(next func(fiber.Ctx, context.Context, string) error) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		req := c.Request()
+		if len(req.URI().QueryString()) > 0 || req.Header.ContentLength() > 0 || c.Get(fiber.HeaderTransferEncoding) != "" {
+			return invalidRequest(c)
+		}
 
-	headers := req.Header.PeekAll(fiber.HeaderAuthorization)
-	if len(headers) != 1 {
-		return sessionRequired(c)
-	}
+		headers := req.Header.PeekAll(fiber.HeaderAuthorization)
+		if len(headers) != 1 {
+			return sessionRequired(c)
+		}
 
-	scheme, token, ok := strings.Cut(string(headers[0]), " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") {
-		return sessionRequired(c)
-	}
+		scheme, token, ok := strings.Cut(string(headers[0]), " ")
+		if !ok || !strings.EqualFold(scheme, "Bearer") {
+			return sessionRequired(c)
+		}
 
-	ctx, cancel := context.WithTimeout(c.Context(), verifyTimeout)
-	defer cancel()
+		ctx, cancel := context.WithTimeout(c.Context(), verifyTimeout)
+		defer cancel()
 
-	user, err := a.store.SessionUser(ctx, strings.TrimLeft(token, " "))
-	if errors.Is(err, registration.ErrToken) {
-		return sessionRequired(c)
+		c.Set(fiber.HeaderCacheControl, "no-store")
+
+		return next(c, ctx, strings.TrimLeft(token, " "))
 	}
+}
+
+func (a *Auth) me(c fiber.Ctx, ctx context.Context, token string) error {
+	user, err := a.store.SessionUser(ctx, token)
 	if err != nil {
-		return unavailable(c)
+		return sessionError(c, err)
 	}
-
-	c.Set(fiber.HeaderCacheControl, "no-store")
 
 	return c.JSON(struct {
 		Data registration.User `json:"data"`
 	}{Data: user})
+}
+
+func (a *Auth) logout(c fiber.Ctx, ctx context.Context, token string) error {
+	if err := a.store.Logout(ctx, token); err != nil {
+		return sessionError(c, err)
+	}
+
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func sessionError(c fiber.Ctx, err error) error {
+	if errors.Is(err, registration.ErrToken) {
+		return sessionRequired(c)
+	}
+
+	return unavailable(c)
 }
 
 func sessionRequired(c fiber.Ctx) error {
