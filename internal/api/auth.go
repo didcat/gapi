@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/url"
+	"strings"
 	"time"
 
 	"did.cat/gapi/internal/api/response"
@@ -131,6 +132,46 @@ func (a *Auth) exchange(c fiber.Ctx) error {
 	return c.JSON(struct {
 		Data registration.Session `json:"data"`
 	}{Data: session})
+}
+
+func (a *Auth) me(c fiber.Ctx) error {
+	req := c.Request()
+	if len(req.URI().QueryString()) > 0 || req.Header.ContentLength() > 0 || c.Get(fiber.HeaderTransferEncoding) != "" {
+		return invalidRequest(c)
+	}
+
+	headers := req.Header.PeekAll(fiber.HeaderAuthorization)
+	if len(headers) != 1 {
+		return sessionRequired(c)
+	}
+
+	scheme, token, ok := strings.Cut(string(headers[0]), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return sessionRequired(c)
+	}
+
+	ctx, cancel := context.WithTimeout(c.Context(), verifyTimeout)
+	defer cancel()
+
+	user, err := a.store.SessionUser(ctx, strings.TrimLeft(token, " "))
+	if errors.Is(err, registration.ErrToken) {
+		return sessionRequired(c)
+	}
+	if err != nil {
+		return unavailable(c)
+	}
+
+	c.Set(fiber.HeaderCacheControl, "no-store")
+
+	return c.JSON(struct {
+		Data registration.User `json:"data"`
+	}{Data: user})
+}
+
+func sessionRequired(c fiber.Ctx) error {
+	c.Set(fiber.HeaderWWWAuthenticate, `Bearer realm="gapi"`)
+
+	return response.Error(c, fiber.StatusUnauthorized, "unauthorized", "A valid session token is required.")
 }
 
 func authError(c fiber.Ctx, err error) error {

@@ -77,6 +77,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	const address = "subscriber@example.org"
 	const register = "/v1/auth/register"
 	const exchange = "/v1/auth/exchange"
+	const me = "/v1/auth/me"
 	const payload = `{"email":"` + address + `","redirect_url":"` + callback + `","locale":"ca"}`
 
 	ctx := t.Context()
@@ -150,7 +151,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	}
 	t.Cleanup(client.CloseIdleConnections)
 
-	request := func(method, path, body, key string, status int) (http.Header, string) {
+	request := func(method, path, body string, headers http.Header, status int) (http.Header, string) {
 		t.Helper()
 
 		req, err := http.NewRequestWithContext(ctx, method, "http://"+ln.Addr().String()+path, strings.NewReader(body))
@@ -158,20 +159,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 			t.Fatal("invalid test request")
 		}
 
-		if key != "" {
-			req.Header.Set(keyHeader, key)
-		}
-
-		if method == http.MethodOptions {
-			req.Header.Set("Origin", origin)
-			req.Header.Set("Access-Control-Request-Method", http.MethodPost)
-			req.Header.Set("Access-Control-Request-Headers", "Content-Type, X-API-Key")
-		}
-
-		if method == http.MethodPost {
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Origin", origin)
-		}
+		req.Header = headers
 
 		res, err := client.Do(req)
 		if err != nil {
@@ -191,6 +179,29 @@ func TestScopedRegistrationFlow(t *testing.T) {
 		}
 
 		return res.Header, string(data)
+	}
+
+	post := func(path, body, key string, status int) (http.Header, string) {
+		t.Helper()
+
+		headers := http.Header{"Content-Type": {"application/json"}, "Origin": {origin}}
+		if key != "" {
+			headers.Set(keyHeader, key)
+		}
+
+		return request("POST", path, body, headers, status)
+	}
+
+	preflight := func(path, method, headers string, status int) http.Header {
+		t.Helper()
+
+		res, _ := request("OPTIONS", path, "", http.Header{
+			"Origin":                         {origin},
+			"Access-Control-Request-Method":  {method},
+			"Access-Control-Request-Headers": {headers},
+		}, status)
+
+		return res
 	}
 
 	links := regexp.MustCompile(`https://[^()\s]+`)
@@ -217,25 +228,25 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	}
 
 	for _, path := range []string{register, exchange} {
-		header, _ := request("OPTIONS", path, "", "", 204)
+		header := preflight(path, "POST", "Content-Type, X-API-Key", 204)
 		if header.Get("Access-Control-Allow-Origin") != origin || !strings.Contains(header.Get("Access-Control-Allow-Headers"), keyHeader) {
 			t.Fatal("preflight did not allow the client key header")
 		}
 	}
 
-	request("POST", register, payload, "", 401)
-	request("POST", register, payload, verifyKey, 403)
-	request("POST", register, payload, registerKey, 503)
+	post(register, payload, "", 401)
+	post(register, payload, verifyKey, 403)
+	post(register, payload, registerKey, 503)
 	failed := verifyPath()
-	_, denied := request("GET", failed, "", "", 400)
+	_, denied := request("GET", failed, "", nil, 400)
 	if !strings.Contains(denied, `"code":"invalid_token"`) {
 		t.Fatal("expected the undelivered link to be invalid")
 	}
 
-	_, first := request("POST", register, payload, registerKey, 202)
+	_, first := post(register, payload, registerKey, 202)
 	path := verifyPath()
-	request("HEAD", path, "", "", 405)
-	header, _ := request("GET", path, "", "", 303)
+	request("HEAD", path, "", nil, 405)
+	header, _ := request("GET", path, "", nil, 303)
 	if header.Get("Cache-Control") != "no-store" || header.Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("verification response lacks cache or referrer protection")
 	}
@@ -243,13 +254,13 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	if err != nil || u.Scheme+"://"+u.Host+u.Path != origin+"/app/accept" || u.Query().Get("state") != "test" || u.Query().Get("token") == "" {
 		t.Fatal("invalid approved callback or missing exchange token")
 	}
-	request("GET", path, "", "", 400)
+	request("GET", path, "", nil, 400)
 
 	body := `{"token":"` + u.Query().Get("token") + `"}`
-	request("POST", exchange, body, "", 401)
-	request("POST", exchange, body, registerKey, 403)
-	request("POST", exchange, body, revoked, 401)
-	_, data := request("POST", exchange, body, verifyKey, 200)
+	post(exchange, body, "", 401)
+	post(exchange, body, registerKey, 403)
+	post(exchange, body, revoked, 401)
+	_, data := post(exchange, body, verifyKey, 200)
 	var result struct {
 		Data struct {
 			Token     string
@@ -261,9 +272,45 @@ func TestScopedRegistrationFlow(t *testing.T) {
 		result.Data.User.ID <= 0 || result.Data.User.Email != address || result.Data.User.VerifiedAt.IsZero() {
 		t.Fatal("session exchange omitted the active bearer or verified user")
 	}
-	request("POST", exchange, body, verifyKey, 400)
+	post(exchange, body, verifyKey, 400)
 
-	_, existing := request("POST", register, payload, registerKey, 202)
+	header = preflight(me, "GET", "Authorization, X-API-Key", 204)
+	allowed := strings.ToLower(header.Get("Access-Control-Allow-Headers"))
+	if header.Get("Access-Control-Allow-Origin") != origin || header.Get("Access-Control-Allow-Methods") != "GET" ||
+		!strings.Contains(allowed, "authorization") || !strings.Contains(allowed, "x-api-key") {
+		t.Fatal("current-user preflight omitted required permissions")
+	}
+	preflight("/v1/auth/verify", "GET", "Authorization", 403)
+	preflight("/v1/auth/verify", "GET", keyHeader, 403)
+
+	bearer := "Bearer " + result.Data.Token
+	request("GET", me, "", http.Header{"Authorization": {bearer}}, 401)
+	request("GET", me, "", http.Header{keyHeader: {registerKey}, "Authorization": {bearer}}, 403)
+	request("GET", me, "", http.Header{keyHeader: {verifyKey}, "Authorization": {"Bearer " + u.Query().Get("token")}}, 401)
+	header, _ = request("GET", me, "", http.Header{keyHeader: {verifyKey}}, 401)
+	scheme, _, _ := strings.Cut(header.Get("WWW-Authenticate"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		t.Fatal("missing session challenge")
+	}
+
+	header, profile := request("GET", me, "", http.Header{keyHeader: {verifyKey}, "Authorization": {bearer}}, 200)
+	var current struct {
+		Data struct {
+			ID         int64     `json:"id"`
+			Email      string    `json:"email"`
+			VerifiedAt time.Time `json:"verified_at"`
+		} `json:"data"`
+	}
+
+	decoder := json.NewDecoder(strings.NewReader(profile))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&current); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF ||
+		header.Get("Cache-Control") != "no-store" || current.Data.ID != result.Data.User.ID ||
+		current.Data.Email != address || !current.Data.VerifiedAt.Equal(result.Data.User.VerifiedAt) {
+		t.Fatal("current-user response did not match the verified user")
+	}
+
+	_, existing := post(register, payload, registerKey, 202)
 	if existing != first || verifyPath() == path {
 		t.Fatal("existing user did not receive an equivalent response and a fresh verification link")
 	}

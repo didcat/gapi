@@ -22,6 +22,7 @@ func TestAuthRateLimits(t *testing.T) {
 		{"POST", "/v1/auth/register", 10, http.StatusUnauthorized},
 		{"GET", "/v1/auth/verify", 30, http.StatusBadRequest},
 		{"POST", "/v1/auth/exchange", 30, http.StatusUnauthorized},
+		{"GET", "/v1/auth/me", 30, http.StatusUnauthorized},
 	} {
 		for i := range route.limit + 1 {
 			r := httptest.NewRequest(route.method, route.path, nil)
@@ -73,6 +74,40 @@ func TestRegistrationRejectsInvalidInputs(t *testing.T) {
 
 		if res, _ := send(req); res.StatusCode != tc.status {
 			t.Fatalf("registration status %d, want %d", res.StatusCode, tc.status)
+		}
+	}
+}
+
+func TestMeRequest(t *testing.T) {
+	verify := func(_ context.Context, key, scope string) error {
+		if key != testKey || scope != apikey.AuthVerify {
+			return apikey.ErrScope
+		}
+
+		return nil
+	}
+
+	send := routeClient(t, Routes(nil, verify, &Auth{}))
+	bearer := "Bearer " + strings.Repeat("A", 43)
+
+	for _, tc := range []struct {
+		query, body string
+		headers     []string
+		status      int
+	}{
+		{"", "", []string{"Basic abc"}, 401},
+		{"", "", []string{"Bearer"}, 401},
+		{"", "", []string{bearer, bearer}, 401},
+		{"?user_id=42", "", []string{bearer}, 400},
+		{"", "{}", []string{bearer}, 400},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/auth/me"+tc.query, strings.NewReader(tc.body))
+		req.Header.Set(keyHeader, testKey)
+		req.Header["Authorization"] = tc.headers
+
+		res, _ := send(req)
+		if res.StatusCode != tc.status || res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("expected uncacheable %d response, got %d", tc.status, res.StatusCode)
 		}
 	}
 }

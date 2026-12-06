@@ -229,7 +229,6 @@ func TestSessionUser(t *testing.T) {
 	}
 
 	reject("")
-	reject(strings.Repeat("A", 43))
 	reject(verification)
 
 	location, err := store.Verify(ctx, verification)
@@ -248,6 +247,24 @@ func TestSessionUser(t *testing.T) {
 	session, err := store.Exchange(ctx, exchange)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	otherToken := strings.Repeat("B", 43)
+	otherHash := sha256.Sum256([]byte(otherToken))
+	const otherEmail = "second@example.org"
+	const addOther = `
+		WITH new_user AS (INSERT INTO users (email) VALUES ($1) RETURNING id)
+		INSERT INTO sessions (user_id, token_hash, expires_at)
+		SELECT id, $2, now() + interval '1 hour' FROM new_user`
+	if _, err := pool.Exec(ctx, addOther, otherEmail, otherHash[:]); err != nil {
+		t.Fatal(err)
+	}
+
+	reject(strings.Repeat("A", 43))
+
+	other, err := store.SessionUser(ctx, otherToken)
+	if err != nil || other.Email != otherEmail || other.ID == session.User.ID {
+		t.Fatalf("session returned the wrong account: %v", err)
 	}
 
 	want := session.User

@@ -3,7 +3,7 @@
 Active. Add `GET /v1/auth/me` to the auth router. Require both an `auth:verify` application key and the bearer session issued by exchange. Return only the current user's ID, email and verification time.
 
 1. Done. The read-only lookup returns the current user of an active session. PostgreSQL tests for identity, expiry and token purposes passed under the race detector.
-2. The auth router now declares each route’s preflight headers. Next, mount the protected current-user route and verify it with an exchanged session.
+2. Done. The route, Bearer challenge and scoped preflight pass HTTP tests. An exchanged session returns exactly its user fields under `data` with `Cache-Control: no-store`.
 3. Document the endpoint and run the final Go and PostgreSQL checks.
 
 # Passwordless registration and sign-in
