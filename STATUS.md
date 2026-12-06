@@ -1,21 +1,15 @@
 # Scoped API keys
 
-Docker Compose, local environment settings and the Fiber migration passed human validation.
+Implemented and awaiting human validation. GET and HEAD on both probes require `X-API-Key` with `metrics:read` before probe validation. Both probes verify each presented key against the PostgreSQL primary. Missing, invalid and revoked keys return 401, insufficient scope returns 403, and a verification outage returns 503. Browser preflights remain available. The route module is `internal/api/router/probes.go`.
 
-Protect GET and HEAD on both probes with a live PostgreSQL check for `metrics:read`. Use `X-API-Key` before probe validation, allow browser preflights, and return 401 for missing, invalid or revoked keys, 403 for insufficient scope and 503 if verification fails. Operators manage keys with SQL. Compose provisions its own key once.
+Numbered SQL migrations run under a transaction and a shared startup lock before gapi listens. Migrations define scopes in `api_scopes`, and foreign keys enforce grants. `metrics:read` is the initial entry. Keys may have zero grants. SQL issuance uses the original 57 cat names and a random 32-byte suffix. Operators revoke by fingerprint. Compose provisions one dedicated readiness key on first setup. See `README.md` for the operator commands.
 
-## Implementation and commit plan
+## Verification
 
-1. Move route registration into `internal/api/router` and keep the probe module together.
-2. Apply embedded forward-only SQL migrations transactionally before listening. Serialize concurrent launches and create the key table.
-3. Issue `did:<cat-name>:<purpose>:<unique-id>` keys in SQL using the original cat list and a 32-byte base64url suffix from pgcrypto. Add PostgreSQL scope verification and the HTTP guard.
-4. Provision a persistent Compose key and use it for Docker readiness.
-5. Wire the guard into both probes, update callers and test revocation across requests.
+- `make check` passed unit tests, race tests, vet and govulncheck. The scan reported zero reachable vulnerabilities and eleven module-level advisories.
+- `make integration` passed on disposable PostgreSQL 18. It covered concurrent startup, migration rollback and retry, preservation of existing grants, rejection of undefined scopes, issuance with a newly registered scope and immediate HTTP revocation.
+- `sh tests/compose.sh` passed first setup, readiness, a database outage and restart with a revoked key.
 
-Verify each slice with its focused tests. Finish with `make check`, tagged integration tests against disposable PostgreSQL and the Compose smoke test.
+One integration run hit an intermittent connection reset in `TestRouteErrors`. The complete rerun passed. The same reset reproduced five times in 60 runs on the original revision. It affects a client still uploading a chunked probe body when the server closes the rejected request.
 
-Only the probe routes and handlers belong in `internal/api/router`. API assembly, middleware, responses and HTTP contract tests live outside it.
-
-Both probe routes now enforce the scope. `make check`, `make integration` on disposable PostgreSQL 18 and `sh tests/compose.sh` passed. These covered concurrent migrations, rollback and retry, immediate revocation, a database outage and restart with a revoked Compose key. The scan found zero reachable vulnerabilities and eleven module-level advisories. All 57 cat names match the original list.
-
-Next, introduce a registry of defined scopes, seed `metrics:read`, and accept keys with zero grants. Verify that unknown scopes are rejected and additional defined scopes work without issuer changes, then repeat the final gate.
+The previous Compose, local environment and Fiber work passed human validation. The scoped-key change is ready for operator acceptance. After acceptance, continue with the next assigned feature.

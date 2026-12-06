@@ -147,7 +147,7 @@ func checkProcessKey(t *testing.T, ctx context.Context, client *http.Client, dsn
 	check("GET", "/v1/ready", 200, `{"data":{"status":"ready"}}`)
 	check("HEAD", "/v1/health", 200, "")
 
-	if _, err := conn.Exec(ctx, "UPDATE api_keys SET scopes = '{}' WHERE key_hash = decode($1, 'hex')", fingerprint); err != nil {
+	if _, err := conn.Exec(ctx, "DELETE FROM api_key_scopes WHERE key_hash = decode($1, 'hex')", fingerprint); err != nil {
 		t.Fatal(err)
 	}
 	check("HEAD", "/v1/ready", 403, "")

@@ -20,7 +20,11 @@ type Verifier func(ctx context.Context, key, scope string) error
 
 func NewVerifier(pool *pgxpool.Pool) Verifier {
 	return func(ctx context.Context, key, scope string) error {
-		const query = `SELECT scopes @> ARRAY[$2::text] FROM api_keys WHERE key_hash = $1 AND revoked_at IS NULL`
+		const query = `
+			SELECT s.scope IS NOT NULL
+			FROM api_keys AS k
+			LEFT JOIN api_key_scopes AS s ON s.key_hash = k.key_hash AND s.scope = $2
+			WHERE k.key_hash = $1 AND k.revoked_at IS NULL`
 
 		digest := sha256.Sum256([]byte(key))
 		var allowed bool

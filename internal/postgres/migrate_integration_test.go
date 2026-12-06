@@ -76,7 +76,7 @@ func TestConcurrentMigrations(t *testing.T) {
 		t.Fatalf("expected one recorded migration, got %d: %v", count, err)
 	}
 
-	if _, err := pool.Exec(ctx, "SELECT key_hash, scopes, revoked_at FROM api_keys"); err != nil {
+	if _, err := pool.Exec(ctx, "SELECT k.key_hash, k.revoked_at, s.scope FROM api_keys AS k LEFT JOIN api_key_scopes AS s USING (key_hash)"); err != nil {
 		t.Fatal(err)
 	}
 }

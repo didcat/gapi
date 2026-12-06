@@ -33,6 +33,8 @@ Point `DATABASE_URL` at the writable PostgreSQL primary. The startup migrations 
 SELECT * FROM issue_api_key('testing', ARRAY['metrics:read']);
 ```
 
+Numbered SQL migrations define scopes in `api_scopes`. Each grant in `api_key_scopes` references a registered name. The initial registry contains `metrics:read`. Passing `ARRAY[]::text[]` issues a key with no grants. An unknown scope rejects the entire issuance.
+
 Keys have the form `did:<cat-name>:<purpose>:<unique-id>`. PostgreSQL picks a cat at random and generates a 32-byte base64url suffix. The purpose normalizes to lowercase and accepts up to 32 letters, digits or hyphens, starting with a letter. The database stores the SHA-256 digest of the full key, its scopes and its revocation time.
 
 To revoke a key in psql, use its fingerprint.

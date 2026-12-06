@@ -9,8 +9,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"did.cat/gapi/internal/apikey"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestScopedKeyLifecycle(t *testing.T) {
@@ -64,5 +67,77 @@ func TestScopedKeyLifecycle(t *testing.T) {
 
 	if _, err := pool.Exec(ctx, issue, "two:parts"); err == nil {
 		t.Fatal("issued a key with a delimiter in its purpose")
+	}
+}
+
+func TestScopeRegistry(t *testing.T) {
+	pool := testSchema(t)
+	ctx := t.Context()
+
+	before := fstest.MapFS{}
+	for _, path := range []string{"migrations/0001_api_keys.sql", "migrations/0002_issue_api_key.sql"} {
+		body, err := migrations.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		before[path] = &fstest.MapFile{Data: body}
+	}
+
+	if err := migrate(ctx, pool, before); err != nil {
+		t.Fatal(err)
+	}
+
+	const issue = "SELECT api_key FROM issue_api_key('registry-test', $1::text[])"
+	var existing string
+	if err := pool.QueryRow(ctx, issue, []string{apikey.MetricsRead}).Scan(&existing); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+
+	verify := apikey.NewVerifier(pool)
+	if err := verify(ctx, existing, apikey.MetricsRead); err != nil {
+		t.Fatalf("lost an existing grant during migration: %v", err)
+	}
+
+	const next = "fixture:read"
+	var fk *pgconn.PgError
+	_, err := pool.Exec(ctx, issue, []string{apikey.MetricsRead, next})
+	if !errors.As(err, &fk) || fk.Code != "23503" {
+		t.Fatalf("expected issuance to reject an undefined scope, got %v", err)
+	}
+
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM api_keys").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("rejected issuance left a partial key: count %d, error %v", count, err)
+	}
+
+	_, err = pool.Exec(ctx, "UPDATE api_key_scopes SET scope = $1", next)
+	if !errors.As(err, &fk) || fk.Code != "23503" {
+		t.Fatalf("expected a direct grant to reject an undefined scope, got %v", err)
+	}
+
+	if _, err := pool.Exec(ctx, "INSERT INTO api_scopes (name) VALUES ($1)", next); err != nil {
+		t.Fatal(err)
+	}
+
+	var key string
+	if err := pool.QueryRow(ctx, issue, []string{next}).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := verify(ctx, key, next); err != nil {
+		t.Fatalf("newly defined scope was denied: %v", err)
+	}
+
+	if err := pool.QueryRow(ctx, issue, []string{}).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := verify(ctx, key, apikey.MetricsRead); !errors.Is(err, apikey.ErrScope) {
+		t.Fatalf("expected a valid key with no grants, got %v", err)
 	}
 }
