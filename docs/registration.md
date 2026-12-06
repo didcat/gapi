@@ -14,7 +14,7 @@ From the application backend, send `POST /v1/auth/register` with `Content-Type: 
 }
 ```
 
-Supply a single plain ASCII email address and an approved absolute callback URL. gapi lowercases the email. Optional `locale` selects English (`en`), Portuguese (`pt`) or Catalan (`ca`). Omit it to use the configured default. Both POST routes accept one uncompressed JSON object of at most 8 KiB. Omit query parameters and unknown fields.
+Supply a single plain ASCII email address and an approved absolute callback URL. gapi lowercases the email. Optional `locale` selects English (`en`), Portuguese (`pt`) or Catalan (`ca`). Omit it to use the configured default. Registration and exchange each accept one uncompressed JSON object of at most 8 KiB. Omit query parameters and unknown fields.
 
 The response is `202 {"data":{"status":"accepted"}}` for both new and existing addresses when Resend accepts the email. Each request stores its own verification hash, expiration and validated callback. A delivery failure returns 503. gapi attempts to discard that request, and the user can request another link immediately within the rate limit.
 
@@ -56,10 +56,28 @@ Authorization: Bearer <session-token>
 An active session returns HTTP 200 with `Cache-Control: no-store` and the user's current data.
 
 ```json
-{"data":{"id":42,"email":"reader@example.org","verified_at":"2026-12-05T15:00:00Z"}}
+{
+  "data": {
+    "id": 42,
+    "email": "reader@example.org",
+    "verified_at": "2026-12-05T15:00:00Z"
+  }
+}
 ```
 
-The session can be used again until its original expiry. A missing, invalid or expired session returns 401 `unauthorized` with a Bearer challenge.
+The session can be used again until logout or expiry. A missing, invalid or expired session returns 401 `unauthorized` with a Bearer challenge.
+
+## Log out
+
+Send `POST /v1/auth/logout` with the current session bearer and an application key granted `auth:register`. Omit the query string and body.
+
+```http
+POST /v1/auth/logout HTTP/1.1
+X-API-Key: <application-key-with-auth:register>
+Authorization: Bearer <session-token>
+```
+
+Success returns `204 No Content` with `Cache-Control: no-store`. Discard the session token on the client. Reusing it on logout or the current-user endpoint returns 401. Other sessions for the same user remain active.
 
 ## Configure delivery and lifetimes
 
@@ -108,9 +126,9 @@ WHERE expires_at <= now() OR exchange_expires_at <= now();
 
 ## Browser access and errors
 
-Auth routes accept requests without `Origin`, HTTPS subdomains of `did.cat` on port 443, and browser origins represented by a valid callback pattern. Browser origins use effective ports, so explicit and implicit HTTPS port 443 are equivalent for CORS. A browser preflight uses `OPTIONS` with the route's method. Both POST routes accept `Content-Type` and `X-API-Key` in preflight. The email link accepts `Content-Type`. The current-user route accepts `Authorization` and `X-API-Key`. Preflights require no key and return 204 on success.
+Auth routes accept requests without `Origin`, HTTPS subdomains of `did.cat` on port 443, and browser origins represented by a valid callback pattern. Browser origins use effective ports, so explicit and implicit HTTPS port 443 are equivalent for CORS. A browser preflight uses `OPTIONS` with the route's method. Registration and exchange accept `Content-Type` and `X-API-Key` in preflight. The email link accepts `Content-Type`. The current-user and logout routes accept `Authorization` and `X-API-Key`. Preflights require no key and return 204 on success.
 
-Limits are independent per route, TCP peer IP and gapi instance. Each one-minute window allows 10 registration POSTs, 30 verification GETs, 30 exchange POSTs and 30 current-user GETs. A reverse proxy shares its peer-IP quota across the clients it forwards. Forwarded client-IP headers do not affect the limits.
+Limits are independent per route, TCP peer IP and gapi instance. Each one-minute window allows 10 registration POSTs, 30 verification GETs, 30 exchange POSTs, 30 current-user GETs and 30 logout POSTs. A reverse proxy shares its peer-IP quota across the clients it forwards. Forwarded client-IP headers do not affect the limits.
 
 Errors use `{"error":{"code":"…","message":"…"}}`. On a route protected by an API key, a missing, repeated, invalid or revoked API key returns 401 `unauthorized`. A key missing the required scope returns 403 `insufficient_scope`. A denied exchange leaves its token available until expiry.
 

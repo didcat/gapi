@@ -2,7 +2,7 @@
 
 ## Authentication
 
-Request a verification email with `POST /v1/auth/register` using an API key with `auth:register`. The recipient opens `GET /v1/auth/verify` using the emailed token alone. Exchange the callback token with `POST /v1/auth/exchange` using an API key with `auth:verify`. Read the signed-in user with `GET /v1/auth/me` using `auth:verify` and the session credential in `Authorization: Bearer <session-token>`. Supply the application key in a single `X-API-Key` header. [Schemas, redirect approvals and errors](registration.md)
+Request a verification email with `POST /v1/auth/register` using an API key with `auth:register`. The recipient opens `GET /v1/auth/verify` using the emailed token alone. Exchange the callback token with `POST /v1/auth/exchange` using an API key with `auth:verify`. Read the signed-in user with `GET /v1/auth/me` using `auth:verify` and the session credential in `Authorization: Bearer <session-token>`. End the current session with `POST /v1/auth/logout`, its bearer token and an application key granted `auth:register`. Supply the application key in a single `X-API-Key` header. [Schemas, redirect approvals and errors](registration.md)
 
 ## Health and readiness
 

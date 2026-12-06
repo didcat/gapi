@@ -1,11 +1,3 @@
-# Logout
-
-Active. Add `POST /v1/auth/logout` with an `auth:register` application key and the current session bearer. Return 204 after deleting that active session. Confirmation requires immediate rejection by `/v1/auth/me` and continued access from a second session.
-
-1. Done. Atomic deletion of an active session by bearer hash passed focused PostgreSQL 18 race tests, including concurrent requests and isolation between sessions for one user.
-2. Done. The scoped logout route shares bearer validation with the current-user route. The HTTP integration test passed for preflight, denied requests, successful logout and subsequent rejection by both routes.
-3. Document the endpoint and run the final Go and PostgreSQL checks.
-
 # Passwordless registration and sign-in
 
 Implemented and awaiting human acceptance. Earlier work passed human validation.
@@ -14,7 +6,7 @@ The registration route requires an application key with `auth:register` and send
 
 The PostgreSQL callback allowlist starts empty. Approve the receiving application's HTTPS callback on did.cat or a literal subdomain. The [registration guide](docs/registration.md) documents setup, expiry, browser behavior, rate limits and the complete HTTP contract.
 
-The API entry point mounts one file per routing module in `internal/api/router`. The auth module owns registration, verification, exchange and current-user routes. The probe module owns health and readiness. Verification emails use the path declared by the auth module.
+The API entry point mounts one file per routing module in `internal/api/router`. The auth module owns registration, verification, exchange, current-user and logout routes. The probe module owns health and readiness. Verification emails use the path declared by the auth module.
 
 The emailed GET uses the verification token alone. OPTIONS preflights are key-free. Operators issue application keys with the needed scopes. [API key guide](docs/api-keys.md)
 
@@ -22,15 +14,20 @@ The emailed GET uses the verification token alone. OPTIONS preflights are key-fr
 
 Implemented and awaiting human acceptance. `GET /v1/auth/me` requires an `auth:verify` API key and an active session in `Authorization: Bearer <session-token>`. It reads the session owner's current ID, email and verification time from PostgreSQL and returns them under `data` with caching disabled. [Endpoint contract](docs/registration.md#read-the-current-user)
 
+## Logout
+
+Implemented and awaiting human acceptance. `POST /v1/auth/logout` requires `auth:register` and the current bearer token. A successful request atomically deletes the active session and returns 204. [Logout contract](docs/registration.md#log-out)
+
 ## Validation
 
 - `make check` passed unit tests, race tests, vet and govulncheck. The scanner found zero reachable vulnerabilities and eleven advisories in required modules.
 - `make integration` and the full race-enabled integration suite passed on disposable PostgreSQL 18. Tests exercised failure and retry, rollback, allowlist revocation, concurrent redemption, expiry and a complete HTTP exchange with a captured email. SQL-issued keys covered independent grants, missing and revoked keys, and successful exchange after a denied attempt.
 - Current-user tests passed for separate users, repeated lookups, invalid and expired sessions, API key scope and per-route browser preflight. The HTTP test uses the session obtained from exchange.
+- Logout tests on PostgreSQL 18 confirmed one successful concurrent revocation, continued access from a second session and rejection of the revoked bearer by both logout and the current-user route.
 - The disposable Compose build, readiness, outage, restart and revocation checks passed. Documentation links and anchors resolve.
 
 ## Human acceptance
 
-Use an application key with `auth:register` to request a live Resend email for a controlled inbox with click tracking disabled on the sending domain. Verify the direct API link and exchange the callback token using `auth:verify`. Use the returned session with the same API key on `GET /v1/auth/me` and confirm the expected user. A mail scanner that follows GET links can redeem them. Rate limits apply per peer IP and process, so clients behind a reverse proxy share its quota.
+Use an application key with `auth:register` to request a live Resend email for a controlled inbox with click tracking disabled on the sending domain. Verify the direct API link and exchange the callback token using `auth:verify`. Use the returned session with the same API key on `GET /v1/auth/me` and confirm the expected user. Log out with the `auth:register` key and confirm the same bearer then receives 401 on `/v1/auth/me` with an `auth:verify` key. A mail scanner that follows GET links can redeem them. Rate limits apply per peer IP and process, so clients behind a reverse proxy share its quota.
 
 After acceptance, continue with the next assigned feature.
