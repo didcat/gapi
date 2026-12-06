@@ -77,7 +77,7 @@ An active session returns HTTP 200 with `Cache-Control: no-store` and the user's
     "display_name": "eixeritfelixb7k2m9",
     "bio": "",
     "verified_at": "2026-12-05T15:00:00Z",
-    "profile_picture_url": "https://cdn.example.org/profiles/42.jpg"
+    "profile_picture_url": "https://gapi.did.cat/v1/profile-pictures/42/0123456789abcdef0123456789abcdef.jpg"
   }
 }
 ```
@@ -126,10 +126,16 @@ Configure the five S3 settings together. Text updates work with storage disabled
 | `S3_ENDPOINT`                                 | S3 API origin for path-style requests, such as `https://objects.example.org`. HTTP loopback is supported for development.                                             |
 | `S3_REGION`                                   | Provider's signing region.                                                                                                                                            |
 | `S3_BUCKET`                                   | Bucket name.                                                                                                                                                          |
-| `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` | Server credentials permitted to put and delete objects under `avatars/`.                                                                                              |
-| `S3_PUBLIC_BASE_URL`                          | Optional public bucket or CDN base serving the object keys. Defaults to `S3_ENDPOINT/S3_BUCKET`. Set this when the storage API endpoint cannot serve anonymous reads. |
+| `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` | Credentials with `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` permissions under `avatars/`.                                                                   |
+| `S3_PUBLIC_BASE_URL`                          | Optional direct public bucket or CDN base. Leave unset to serve private objects through stable gapi links.                                                            |
 
-The API writes a fresh object key for each upload and saves its public URL on the user. Configure public reads on the bucket or CDN. After PostgreSQL commits a replacement or removal, gapi attempts to delete the previous managed object. Existing external picture URLs are never sent to storage for deletion. A storage outage during cleanup, an interrupted upload, or an unacknowledged database commit can leave an unreferenced object. For reconciliation, compare aged objects under `avatars/` to `users.profile_picture_key` after outstanding updates finish.
+With `S3_PUBLIC_BASE_URL` unset, gapi builds `profile_picture_url` from its configured `ORIGIN`. Use that URL directly in an image's `src`. It is public to anyone who has the link and stays stable for the lifetime of that upload. A fresh profile read also returns a working gapi link for an existing managed upload. URLs stored for externally hosted pictures retain their original value.
+
+`GET` or `HEAD /v1/profile-pictures/{user_id}/{filename}` checks that the picture still belongs to the user's current profile. It returns an uncached `302 Found` to a method-specific S3 URL valid for five minutes. The browser reads the image from the bucket. Cleared and replaced picture links return 404 on gapi. Previously issued S3 links can work until expiry if the old object still exists. Treat signed URLs as temporary bearer credentials and exclude their query strings and redirect locations from logs.
+
+For Railway Buckets, keep `S3_PUBLIC_BASE_URL` unset and give the service read access to its objects. Railway supports this presigned-read pattern for private buckets. [Railway file-serving guide](https://docs.railway.com/storage-buckets/uploading-serving)
+
+Set `S3_PUBLIC_BASE_URL` only when a public bucket or CDN already serves the object keys directly. After PostgreSQL commits a replacement or removal, gapi attempts to delete the previous managed object. Existing external picture URLs are never sent to storage for deletion. A storage outage during cleanup, an interrupted upload, or an unacknowledged database commit can leave an unreferenced object. For reconciliation, compare aged objects under `avatars/` to `users.profile_picture_key` after outstanding updates finish.
 
 ## Log out
 
@@ -149,7 +155,7 @@ Set these in the environment or the repository's untracked `.env`. Restart gapi 
 
 | Variable              | Value                                                                                                                                   |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `ORIGIN`              | Required for sending. Public origin serving gapi, for example `https://gapi.did.cat`. Use HTTPS or HTTP loopback for local development. |
+| `ORIGIN`              | Public gapi origin for email links and private pictures, e.g. `https://gapi.did.cat`. Use HTTPS or HTTP loopback for local development. |
 | `RESEND_KEY`          | Required for sending. A Resend API key authorized to send from the configured domain.                                                   |
 | `MAIL_SENDER`         | Required for sending. A single verified-domain mailbox, optionally formatted as `didcat <no-reply@did.cat>`.                            |
 | `MAIL_DEFAULT_LOCALE` | `en` (default), `pt` or `ca`.                                                                                                           |

@@ -1,11 +1,3 @@
-# Private bucket picture delivery
-
-Active. Return a stable public gapi link for each current managed picture when no public CDN base is configured. GET and HEAD on that link must verify the stored user/key association and redirect to a fresh, five-minute, method-specific signed S3 URL. Existing uploads must work on the next profile read.
-
-1. Done. Storage signatures and PostgreSQL association checks passed. Exchange, profile reads and updates carry the managed key internally, including for uploads created before this change.
-2. Done. The public picture module issues no-store redirects after checking the current object. Wire tests passed for older uploads, GET/HEAD signatures, replacement, removal, explicit CDNs and external URLs. Enable private delivery as the default and finalize the guide.
-3. Update the storage guide and verify the full Go and database gates.
-
 # Passwordless registration and sign-in
 
 Implemented and awaiting human acceptance. Earlier work passed human validation.
@@ -14,7 +6,7 @@ The registration route requires an application key with `auth:register` and send
 
 The PostgreSQL callback allowlist starts empty. Approve the receiving application's HTTPS callback on did.cat or a literal subdomain. The [registration guide](docs/registration.md) documents setup, expiry, browser behavior, rate limits and the complete HTTP contract.
 
-The API entry point mounts one file per routing module in `internal/api/router`. The auth module owns registration, verification, exchange, profile reads and edits, and logout. The probe module owns health and readiness. Verification emails use the path declared by the auth module.
+The API entry point mounts one file per routing module in `internal/api/router`. The auth module owns registration, verification, exchange, profile reads and edits, and logout. The probe module owns health and readiness. Verification emails use the path declared by the auth module. The picture module owns public GET and HEAD reads for managed uploads.
 
 The emailed GET uses the verification token alone. OPTIONS preflights are key-free. Operators issue application keys with the needed scopes. [API key guide](docs/api-keys.md)
 
@@ -28,7 +20,7 @@ First verification generates a case-insensitively unique username from the email
 
 Implemented and awaiting human acceptance. `PATCH /v1/auth/me` takes FormData, an `auth:register` application key and the session bearer. Omitted fields are preserved. Empty display name, bio and picture fields clear their stored values. A cleared display name follows subsequent username changes. Migration 0009 preserves every previously stored display name, including exact username matches. [Profile editing contract](docs/registration.md#edit-the-current-user)
 
-JPEG/PNG uploads use the configured S3-compatible bucket. A distinct managed key is saved with each public URL. Removal or replacement attempts deletion after the database commits. Cleanup failures can leave an unreferenced object. [Storage settings and reconciliation](docs/registration.md#picture-storage)
+JPEG/PNG uploads use the configured S3-compatible bucket. For private storage, leave `S3_PUBLIC_BASE_URL` unset and configure the public gapi `ORIGIN`. Profiles return a stable gapi URL for each current managed upload, including pictures uploaded before the change. The public picture endpoint checks the current association and redirects to a five-minute signed object URL. An explicit CDN base continues to serve direct URLs. Removal or replacement attempts deletion after the database commits. Cleanup failures can leave an unreferenced object. [Storage settings and reconciliation](docs/registration.md#picture-storage)
 
 ## Logout
 
@@ -42,7 +34,7 @@ Implemented and awaiting human acceptance. `POST /v1/auth/logout` requires `auth
 - Profile tests passed for case-insensitive uniqueness, localized names, Unicode length limits, collision retries and concurrent account creation. Exchange and current-user reads preserved customized profiles across sign-ins in different locales.
 - The profile picture migration preserved existing users and permits new users without an image. HTTP tests verified populated URLs on exchange and current-user reads, and omission after clearing the URL.
 - Profile editing passed multipart size and image validation, access control, concurrent updates, rollback, session expiry and uncertain commit checks. Migration tests confirmed stored names survive upgrades. HTTP tests cleared a custom display name, renamed the user and verified the fallback on GET and PATCH.
-- The supplied S3 configuration passed local validation. A built gapi executable, PostgreSQL 18 and a disposable Moto bucket verified upload, anonymous picture readback, clearing and object deletion. Hosted bucket permissions and CDN delivery await human validation.
+- A signed HEAD against the affected Railway object returned 200 with JPEG metadata. The built gapi executable, PostgreSQL 18 and a private disposable Moto bucket verified unsigned storage denial, successful redirected GET/HEAD, image bytes and stale-link rejection. The deployed gapi redirect awaits human acceptance.
 - Logout tests on PostgreSQL 18 confirmed one successful concurrent revocation, continued access from a second session and rejection of the revoked bearer by both logout and the current-user route.
 - The disposable Compose build, readiness, outage, restart and revocation checks passed. Documentation links and anchors resolve.
 
@@ -50,4 +42,4 @@ Implemented and awaiting human acceptance. `POST /v1/auth/logout` requires `auth
 
 Use an application key with `auth:register` to request a live Resend email for a controlled inbox with click tracking disabled on the sending domain. Verify the direct API link and exchange the callback token using `auth:verify`. Use the returned session with the same API key on `GET /v1/auth/me` and confirm the expected user, localized username, matching initial display name and empty bio. Log out with the `auth:register` key and confirm the same bearer then receives 401 on `/v1/auth/me` with an `auth:verify` key. A mail scanner that follows GET links can redeem them. Rate limits apply per peer IP and process, so clients behind a reverse proxy share its quota.
 
-For profile editing, upload and clear a picture through the configured public bucket or CDN and verify the public URL. After acceptance, continue with the next assigned feature.
+After deploying private picture delivery, refresh the profile and open the returned gapi URL for an existing managed upload. After acceptance, continue with the next assigned feature.

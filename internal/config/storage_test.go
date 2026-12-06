@@ -10,7 +10,7 @@ func TestStorageEnvironment(t *testing.T) {
 		t.Setenv(name, "")
 	}
 
-	if cfg, err := loadStorage(); err != nil || cfg != (Storage{}) {
+	if cfg, err := loadStorage(""); err != nil || cfg != (Storage{}) {
 		t.Fatal("storage must be optional")
 	}
 
@@ -20,13 +20,17 @@ func TestStorageEnvironment(t *testing.T) {
 	t.Setenv("S3_ACCESS_KEY_ID", "test")
 	t.Setenv("S3_SECRET_ACCESS_KEY", "test")
 
-	cfg, err := loadStorage()
-	if err != nil || cfg.Endpoint != "https://objects.example.org" || cfg.PublicBaseURL != cfg.Endpoint+"/avatars" {
-		t.Fatal("expected normalized endpoint and path-style public URL")
+	if _, err := loadStorage(""); err == nil || !strings.Contains(err.Error(), "ORIGIN") {
+		t.Fatal("private pictures require the API origin")
+	}
+
+	cfg, err := loadStorage("https://api.example.org")
+	if err != nil || cfg.Endpoint != "https://objects.example.org" || cfg.PublicBaseURL != "" {
+		t.Fatal("expected normalized endpoint and private delivery by default")
 	}
 
 	t.Setenv("S3_PUBLIC_BASE_URL", "https://cdn.example.org/pictures/")
-	cfg, err = loadStorage()
+	cfg, err = loadStorage("")
 	if err != nil || cfg.PublicBaseURL != "https://cdn.example.org/pictures" {
 		t.Fatal("expected configured public base URL")
 	}
@@ -43,7 +47,7 @@ func TestStorageEnvironment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(tc.name, tc.value)
 
-			_, err := loadStorage()
+			_, err := loadStorage("")
 			if err == nil || !strings.Contains(err.Error(), tc.name) || strings.Contains(err.Error(), "redact-me") {
 				t.Fatal("expected a configuration error without secret values")
 			}

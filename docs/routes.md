@@ -15,6 +15,10 @@ Supply the application key in a single `X-API-Key` header. Routes using a sessio
 
 [Request and response schemas](registration.md) · [Profile fields and picture uploads](registration.md#edit-the-current-user)
 
+## Profile pictures
+
+Open the `profile_picture_url` returned by the profile API without application or session credentials. For a private bucket, gapi handles GET and HEAD on `/v1/profile-pictures/{user_id}/{filename}` and redirects to a five-minute signed URL for the current picture. Replacing or clearing a picture retires its old gapi link. [Picture storage](registration.md#picture-storage)
+
 ## Health and readiness
 
 | Probe            | Authorized response                 |

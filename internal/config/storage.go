@@ -23,7 +23,7 @@ var (
 	regionName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
 
-func loadStorage() (Storage, error) {
+func loadStorage(origin string) (Storage, error) {
 	cfg := Storage{
 		Endpoint:        os.Getenv("S3_ENDPOINT"),
 		Bucket:          os.Getenv("S3_BUCKET"),
@@ -56,7 +56,9 @@ func loadStorage() (Storage, error) {
 	cfg.Endpoint = endpoint.Scheme + "://" + endpoint.Host
 
 	if cfg.PublicBaseURL == "" {
-		cfg.PublicBaseURL = cfg.Endpoint + "/" + cfg.Bucket
+		if origin == "" {
+			return Storage{}, errors.New("ORIGIN is required to serve private bucket pictures")
+		}
 	} else {
 		base, err := redirect.Parse(cfg.PublicBaseURL)
 		if err != nil || base.RawQuery != "" || base.ForceQuery {

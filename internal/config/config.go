@@ -55,7 +55,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	storage, err := loadStorage()
+	storage, err := loadStorage(auth.Origin)
 	if err != nil {
 		return Config{}, err
 	}
