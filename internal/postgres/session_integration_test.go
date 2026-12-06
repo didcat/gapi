@@ -3,9 +3,11 @@
 package postgres
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,4 +207,71 @@ func TestRegistrationRollsBackFailedSession(t *testing.T) {
 	if _, err := store.Verify(ctx, token); err != nil {
 		t.Fatalf("expected retry to succeed: %v", err)
 	}
+}
+
+func TestSessionUser(t *testing.T) {
+	pool, store := registrationStore(t)
+	ctx := t.Context()
+	allowRegistration(t, pool)
+
+	reject := func(token string) {
+		t.Helper()
+
+		user, err := store.SessionUser(ctx, token)
+		if !errors.Is(err, registration.ErrToken) || user != (registration.User{}) {
+			t.Fatalf("expected invalid session credential: %v", err)
+		}
+	}
+
+	verification, err := store.Start(ctx, registrationEmail, callback)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reject("")
+	reject(strings.Repeat("A", 43))
+	reject(verification)
+
+	location, err := store.Verify(ctx, verification)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target, err := url.Parse(location)
+	if err != nil {
+		t.Fatal("invalid callback")
+	}
+
+	exchange := target.Query().Get("token")
+	reject(exchange)
+
+	session, err := store.Exchange(ctx, exchange)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := session.User
+	want.Email = "updated@example.org"
+	if _, err := pool.Exec(ctx, "UPDATE users SET email = $1 WHERE id = $2", want.Email, want.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		got, err := store.SessionUser(ctx, session.Token)
+		if err != nil || got != want {
+			t.Fatalf("expected current verified user on repeated lookup: %v", err)
+		}
+	}
+
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := store.SessionUser(stopped, session.Token); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected canceled query to propagate: %v", err)
+	}
+
+	if _, err := pool.Exec(ctx, "UPDATE sessions SET expires_at = clock_timestamp() WHERE user_id = $1", want.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	reject(session.Token)
 }

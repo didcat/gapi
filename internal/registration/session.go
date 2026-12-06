@@ -115,6 +115,24 @@ func (s *Store) Exchange(ctx context.Context, token string) (Session, error) {
 	return session, nil
 }
 
+func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
+	if len(token) != base64.RawURLEncoding.EncodedLen(tokenBytes) {
+		return User{}, ErrToken
+	}
+
+	const find = `
+		SELECT u.id, u.email, u.verified_at
+		FROM sessions AS s JOIN users AS u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > clock_timestamp()`
+	var user User
+	err := s.pool.QueryRow(ctx, find, digest(token)).Scan(&user.ID, &user.Email, &user.VerifiedAt)
+	if err != nil {
+		return User{}, tokenError(err)
+	}
+
+	return user, nil
+}
+
 func tokenError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrToken
