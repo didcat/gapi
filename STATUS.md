@@ -5,7 +5,7 @@ Active. Implement multipart `PATCH /v1/auth/me` for username, display name, bio 
 1. Done. Signed uploads, public readback and deletion passed against a disposable S3-compatible bucket. The client is wired into gapi.
 2. Done. Managed keys and authenticated partial updates passed PostgreSQL race tests for concurrent changes, rollback, expiry and uncertain commits.
 3. The nullable display-name migration preserves every existing value. New users start with NULL. GET, PATCH and exchange return the current username for NULL. Scoped integration tests cover clearing and subsequent renaming.
-4. Route registration now groups allowed methods per path and handles each method's preflight headers. Verify the PATCH integration and finalize the guide.
+4. Done. Authenticated multipart updates and their HTTP errors pass end-to-end tests. A disposable S3-compatible bucket confirmed public readback and deletion. Finish the client and operator handoff.
 
 # Passwordless registration and sign-in
 

@@ -104,6 +104,11 @@ func TestProfileFormValues(t *testing.T) {
 		t.Fatal("empty form must preserve all fields")
 	}
 
+	clearName := send(formRequest(t, formField{"display_name", "", false}), 200)
+	if clearName.Patch.DisplayName == nil || *clearName.Patch.DisplayName != "" {
+		t.Fatal("empty display name must clear the stored value")
+	}
+
 	display := strings.Repeat("猫", 64)
 	fields := []formField{{"username", "SomeCat", false}, {"display_name", display, false}, {"bio", "", false}}
 	for _, file := range []bool{false, true} {
@@ -137,7 +142,7 @@ func TestProfileFormRejections(t *testing.T) {
 	}{
 		{"email", "x@example.com", false}, {"unknown", "x", false},
 		{"username", "ab", false}, {"username", "bad-name", false}, {"username", strings.Repeat("a", 33), false},
-		{"display_name", "", false}, {"display_name", strings.Repeat("é", 65), false},
+		{"username", "", false}, {"display_name", strings.Repeat("é", 65), false},
 		{"bio", strings.Repeat("猫", 501), false}, {"bio", "\xff", false}, {"bio", "text\x00", false},
 		{"bio", "file", true}, {"profile_picture", "https://example.org/photo", false}, {"profile_picture", "corrupt", true},
 	} {

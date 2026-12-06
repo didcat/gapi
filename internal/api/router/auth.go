@@ -18,6 +18,7 @@ type AuthHandlers struct {
 	Verify   fiber.Handler
 	Exchange fiber.Handler
 	Me       fiber.Handler
+	Update   fiber.Handler
 	Logout   fiber.Handler
 }
 
@@ -65,13 +66,17 @@ func Auth(app *fiber.App, cors func(map[string][]string) (fiber.Handler, fiber.H
 
 	json := []string{fiber.HeaderContentType, apikey.Header}
 	session := []string{apikey.Header, fiber.HeaderAuthorization}
+	form := []string{fiber.HeaderContentType, apikey.Header, fiber.HeaderAuthorization}
 	register := require(apikey.AuthRegister)
 	verify := require(apikey.AuthVerify)
 
 	add("/v1/auth/register", method{fiber.MethodPost, 10, register, handlers.Register, json})
 	add(VerifyEmailPath, method{fiber.MethodGet, 30, fiber.Ctx.Next, handlers.Verify, []string{fiber.HeaderContentType}})
 	add("/v1/auth/exchange", method{fiber.MethodPost, 30, verify, handlers.Exchange, json})
-	add("/v1/auth/me", method{fiber.MethodGet, 30, verify, handlers.Me, session})
+	add("/v1/auth/me",
+		method{fiber.MethodGet, 30, verify, handlers.Me, session},
+		method{fiber.MethodPatch, 30, register, handlers.Update, form},
+	)
 	add("/v1/auth/logout", method{fiber.MethodPost, 30, register, handlers.Logout, session})
 }
 

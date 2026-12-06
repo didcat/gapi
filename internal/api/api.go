@@ -25,6 +25,7 @@ func Routes(ping func(context.Context) error, verify apikey.Verifier, auth *Auth
 			Verify:   auth.verify,
 			Exchange: auth.exchange,
 			Me:       withSessionToken(auth.me),
+			Update:   auth.patch,
 			Logout:   withSessionToken(auth.logout),
 		})
 

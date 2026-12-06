@@ -163,7 +163,7 @@ func (f *profileForm) readPart(part *multipart.Part, seen map[string]bool) error
 		f.Patch.Username = &value
 
 	case "display_name":
-		if value == "" || utf8.RuneCount(data) > 64 {
+		if utf8.RuneCount(data) > 64 {
 			return errProfileForm
 		}
 
