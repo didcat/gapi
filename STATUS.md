@@ -14,4 +14,4 @@ Protect GET and HEAD on both probes with a live PostgreSQL check for `metrics:re
 
 Verify each slice with its focused tests. Finish with `make check`, tagged integration tests against disposable PostgreSQL and the Compose smoke test.
 
-The router move and startup migrations passed `go test ./...` and `make integration` against disposable PostgreSQL 18. Concurrent launches applied the schema once. A failed migration rolled back and succeeded on retry. SQL key issuance is next.
+The router, migrations, SQL issuance and live scope lookup passed `go test ./...` and `make integration` against disposable PostgreSQL 18. Concurrent startup, atomic retry, scope denial and revocation passed. All 57 cat names match the original list. The HTTP guard and Compose provisioning are next.

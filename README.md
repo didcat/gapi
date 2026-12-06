@@ -19,6 +19,24 @@ DATABASE_URL=postgresql://localhost/gapi make run
 
 Both probes support HEAD and accept empty requests without query parameters. Browser access is limited to HTTPS subdomains of `did.cat` on port 443. Probe preflights permit GET, HEAD and the Content-Type header.
 
+## API keys
+
+Point `DATABASE_URL` at the writable PostgreSQL primary. The startup migrations enable `pgcrypto`. To issue a key, run the following SQL and save the returned `api_key` in a secret store. Keep its `fingerprint` for revocation.
+
+```sql
+SELECT * FROM issue_api_key('testing', ARRAY['metrics:read']);
+```
+
+Keys have the form `did:<cat-name>:<purpose>:<unique-id>`. PostgreSQL picks a cat at random and generates a 32-byte base64url suffix. The purpose normalizes to lowercase and accepts up to 32 letters, digits or hyphens, starting with a letter. The database stores the SHA-256 digest of the full key, its scopes and its revocation time.
+
+To revoke a key in psql, use its fingerprint.
+
+```sql
+\prompt 'Key fingerprint: ' fingerprint
+UPDATE api_keys SET revoked_at = now()
+WHERE key_hash = decode(:'fingerprint', 'hex') AND revoked_at IS NULL;
+```
+
 ## Run with Docker Compose
 
 Run `make up` to build gapi and start it with a dedicated PostgreSQL 18 database. The database container generates a password on first start and keeps it in a named volume.
