@@ -23,6 +23,7 @@ services:
       - pgdata:/var/lib/postgresql
       - pgauth:/run/gapi
       - ./docker/start-postgres.sh:/usr/local/bin/start-postgres:ro
+      - ./docker/provision-probe.sh:/usr/local/bin/provision-probe:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gapi", "-d", "gapi"]
       interval: 2s

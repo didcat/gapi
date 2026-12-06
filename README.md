@@ -39,9 +39,9 @@ WHERE key_hash = decode(:'fingerprint', 'hex') AND revoked_at IS NULL;
 
 ## Run with Docker Compose
 
-Run `make up` to build gapi and start it with a dedicated PostgreSQL 18 database. The database container generates a password on first start and keeps it in a named volume.
+Run `make up` to build gapi and start it with a dedicated PostgreSQL 18 database. On first setup the database container generates a password, waits for the API migrations and issues a `compose-readiness` key scoped to `metrics:read`. The shared credentials volume holds the key at `/run/gapi/probe-key`, readable by the non-root API process. Docker uses it for its readiness check. For a standalone container, mount an issued key at that path.
 
-Once startup finishes, check readiness with `curl http://127.0.0.1:8080/v1/ready`. Set `PORT` in your shell or `.env` to change the host port. PostgreSQL is accessible inside the Compose network.
+Once startup finishes, `docker compose ps` shows readiness. Set `PORT` in your shell or `.env` to change the host port. PostgreSQL is accessible inside the Compose network.
 
 Run `make down` to remove the containers and network. The database and password volumes persist for the next `make up`.
 

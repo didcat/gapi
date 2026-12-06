@@ -16,4 +16,10 @@ fi
 POSTGRES_PASSWORD=$(cut -d: -f5 "$file")
 export POSTGRES_PASSWORD
 
+(
+    until sh /usr/local/bin/provision-probe; do
+        sleep 1
+    done
+) &
+
 exec docker-entrypoint.sh postgres
