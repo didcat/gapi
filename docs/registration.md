@@ -50,11 +50,11 @@ On the callback, exchange promptly and remove the token from the address bar bef
 
 First verification generates a username from an adjective in the email's language (`en`, `pt` or `ca`), a cat name and six random letters or digits, joined without separators. For example, a Catalan email can produce `eixeritfelixb7k2m9`. Accounts and pending links created before gapi recorded the request locale use English for this initial assignment. Later sign-ins preserve the existing profile.
 
-| Field | Rule | Initial value |
-| --- | --- | --- |
-| `username` | Required, 3–32 ASCII letters or digits, unique regardless of case | Generated username |
-| `display_name` | 1–64 characters | The username |
-| `bio` | 0–500 characters | Empty string |
+| Field          | Rule                                                              | Initial value                      |
+| -------------- | ----------------------------------------------------------------- | ---------------------------------- |
+| `username`     | Required, 3–32 ASCII letters or digits, unique regardless of case | Generated username                 |
+| `display_name` | Optional, 1–64 characters when set                                | Username fallback (stored as NULL) |
+| `bio`          | 0–500 characters                                                  | Empty string                       |
 
 ## Read the current user
 
@@ -66,7 +66,7 @@ X-API-Key: <application-key-with-auth:verify>
 Authorization: Bearer <session-token>
 ```
 
-An active session returns HTTP 200 with `Cache-Control: no-store` and the user's current data. Both exchange and the current-user endpoint include `profile_picture_url` in the user object when an image URL is set. They omit the field when the user has no picture.
+An active session returns HTTP 200 with `Cache-Control: no-store` and the user's current data. When the stored display name is NULL, GET, PATCH and session exchange return the current username in `display_name`. Existing stored names, including names identical to an earlier username, are preserved until explicitly changed or cleared. Both exchange and the current-user endpoint include `profile_picture_url` in the user object when an image URL is set. They omit the field when the user has no picture.
 
 ```json
 {
@@ -83,6 +83,53 @@ An active session returns HTTP 200 with `Cache-Control: no-store` and the user's
 ```
 
 The session can be used again until logout or expiry. A missing, invalid or expired session returns 401 `unauthorized` with a Bearer challenge.
+
+## Edit the current user
+
+Send `PATCH /v1/auth/me` with `multipart/form-data`, an application key granted `auth:register` and the user's active session bearer. Each field is optional and may appear once. Omitted fields retain their stored values. A valid empty form returns the current profile.
+
+| Form field        | Present with a value                                    | Present but empty                          |
+| ----------------- | ------------------------------------------------------- | ------------------------------------------ |
+| `username`        | Set a unique 3–32 character ASCII alphanumeric username | 400                                        |
+| `display_name`    | Set a 1–64 character display name                       | Clear to NULL and use the current username |
+| `bio`             | Set a bio of up to 500 characters                       | Clear to `""`                              |
+| `profile_picture` | Upload a PNG or JPEG file                               | Remove the picture                         |
+
+Email, picture URLs, duplicate fields and unknown fields are rejected. Username conflicts are case-insensitive and return 409. An invalid field or rejected upload leaves the stored profile intact. Success returns HTTP 200 with the same `data` object as the current-user GET. Removing the picture omits `profile_picture_url` from that object.
+
+For example, from the application backend, this request updates a display name, clears a bio and replaces the picture. Let `fetch` set the multipart boundary.
+
+```js
+const form = new FormData();
+form.set("display_name", "Mia");
+form.set("bio", "");
+form.set("profile_picture", imageFile);
+
+const response = await fetch(new URL("/v1/auth/me", apiOrigin), {
+  method: "PATCH",
+  headers: {
+    "X-API-Key": applicationKey,
+    Authorization: `Bearer ${sessionToken}`,
+  },
+  body: form,
+});
+```
+
+Use `form.set("profile_picture", "")` to remove the picture. When building `new FormData(htmlForm)`, an unselected file input can produce a zero-byte file. Use `form.delete("profile_picture")` to preserve the current image in that case. Images are decoded and re-encoded before upload. The file and its encoded output are each limited to 2 MiB, 4096 pixels per side and 4,194,304 total pixels. The full multipart body has a 2 MiB + 64 KiB limit.
+
+### Picture storage
+
+Configure the five S3 settings together. Text updates work with storage disabled.
+
+| Variable                                      | Value                                                                                                                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `S3_ENDPOINT`                                 | S3 API origin for path-style requests, such as `https://objects.example.org`. HTTP loopback is supported for development.                                             |
+| `S3_REGION`                                   | Provider's signing region.                                                                                                                                            |
+| `S3_BUCKET`                                   | Bucket name.                                                                                                                                                          |
+| `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` | Server credentials permitted to put and delete objects under `avatars/`.                                                                                              |
+| `S3_PUBLIC_BASE_URL`                          | Optional public bucket or CDN base serving the object keys. Defaults to `S3_ENDPOINT/S3_BUCKET`. Set this when the storage API endpoint cannot serve anonymous reads. |
+
+The API writes a fresh object key for each upload and saves its public URL on the user. Configure public reads on the bucket or CDN. After PostgreSQL commits a replacement or removal, gapi attempts to delete the previous managed object. Existing external picture URLs are never sent to storage for deletion. A storage outage during cleanup, an interrupted upload, or an unacknowledged database commit can leave an unreferenced object. For reconciliation, compare aged objects under `avatars/` to `users.profile_picture_key` after outstanding updates finish.
 
 ## Log out
 
@@ -143,19 +190,22 @@ WHERE expires_at <= now() OR exchange_expires_at <= now();
 
 ## Browser access and errors
 
-Auth routes accept requests without `Origin`, HTTPS subdomains of `did.cat` on port 443, and browser origins represented by a valid callback pattern. Browser origins use effective ports, so explicit and implicit HTTPS port 443 are equivalent for CORS. A browser preflight uses `OPTIONS` with the route's method. Registration and exchange accept `Content-Type` and `X-API-Key` in preflight. The email link accepts `Content-Type`. The current-user and logout routes accept `Authorization` and `X-API-Key`. Preflights require no key and return 204 on success.
+Auth routes accept requests without `Origin`, HTTPS subdomains of `did.cat` on port 443, and browser origins represented by a valid callback pattern. Browser origins use effective ports, so explicit and implicit HTTPS port 443 are equivalent for CORS. A browser preflight uses `OPTIONS` with the route's method. Registration and exchange accept `Content-Type` and `X-API-Key` in preflight. The email link accepts `Content-Type`. The current-user GET and logout accept `Authorization` and `X-API-Key`. The current-user PATCH also accepts `Content-Type`. Preflights require no key and return 204 on success.
 
-Limits are independent per route, TCP peer IP and gapi instance. Each one-minute window allows 10 registration POSTs, 30 verification GETs, 30 exchange POSTs, 30 current-user GETs and 30 logout POSTs. A reverse proxy shares its peer-IP quota across the clients it forwards. Forwarded client-IP headers do not affect the limits.
+Limits are independent per route, TCP peer IP and gapi instance. Each one-minute window allows 10 registration POSTs, 30 verification GETs, 30 exchange POSTs, 30 current-user GETs, 30 profile PATCHes and 30 logout POSTs. A reverse proxy shares its peer-IP quota across the clients it forwards. Forwarded client-IP headers do not affect the limits.
 
 Errors use `{"error":{"code":"…","message":"…"}}`. On a route protected by an API key, a missing, repeated, invalid or revoked API key returns 401 `unauthorized`. A key missing the required scope returns 403 `insufficient_scope`. A denied exchange leaves its token available until expiry.
 
-| HTTP      | Code                                     | Meaning                                                                                       |
-| --------- | ---------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 400       | `invalid_request`                        | Invalid body, fields, locale, query or email.                                                 |
-| 400       | `invalid_redirect`                       | The callback is malformed, unapproved or its approval was removed.                            |
-| 400       | `invalid_token`                          | The verification or exchange token is unknown, expired or spent.                              |
-| 400 / 403 | `invalid_preflight` / `preflight_denied` | The preflight is incomplete or requests a disallowed method or header.                        |
-| 403       | `origin_denied`                          | The origin is malformed, repeated or unapproved.                                              |
-| 405       | `method_not_allowed`                     | Use the method listed for this route. `HEAD` cannot redeem a link.                            |
-| 429       | `rate_limited`                           | Retry after the number of seconds in the `Retry-After` header.                                |
-| 503       | `service_unavailable`                    | Database, configuration or email delivery failure. Retry registration after service recovers. |
+| HTTP      | Code                                     | Meaning                                                                                                |
+| --------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 400       | `invalid_request`                        | Invalid body, fields, locale, query or email.                                                          |
+| 400       | `invalid_redirect`                       | The callback is malformed, unapproved or its approval was removed.                                     |
+| 400       | `invalid_token`                          | The verification or exchange token is unknown, expired or spent.                                       |
+| 400 / 403 | `invalid_preflight` / `preflight_denied` | The preflight is incomplete or requests a disallowed method or header.                                 |
+| 403       | `origin_denied`                          | The origin is malformed, repeated or unapproved.                                                       |
+| 405       | `method_not_allowed`                     | Use the method listed for this route. `HEAD` cannot redeem a link.                                     |
+| 409       | `username_taken`                         | The requested username is already in use.                                                              |
+| 413       | `payload_too_large`                      | The form, uploaded file or re-encoded image exceeds its size limit.                                    |
+| 415       | `unsupported_media_type`                 | The profile update requires multipart/form-data.                                                       |
+| 429       | `rate_limited`                           | Retry after the number of seconds in the `Retry-After` header.                                         |
+| 503       | `service_unavailable`                    | Database, configuration, storage or email delivery failure. Retry registration after service recovers. |

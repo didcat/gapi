@@ -1,6 +1,6 @@
 # API keys
 
-Operators issue and revoke keys through SQL on the writable PostgreSQL primary. Clients send the full key in a single `X-API-Key` header. Probes require `metrics:read`. Registration and logout require `auth:register`. Session exchange and current-user lookup require `auth:verify`. [Route reference](routes.md)
+Operators issue and revoke keys through SQL on the writable PostgreSQL primary. Clients send the full key in a single `X-API-Key` header. Probes require `metrics:read`. Registration, profile updates and logout require `auth:register`. Session exchange and current-user lookup require `auth:verify`. [Route reference](routes.md)
 
 ## Issue a key
 
