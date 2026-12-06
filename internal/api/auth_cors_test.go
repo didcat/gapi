@@ -26,7 +26,7 @@ func TestAuthCORS(t *testing.T) {
 			}
 
 			return origin == approved, nil
-		})
+		}, fiber.HeaderContentType, keyHeader)
 
 		app.Post("/auth", access, func(c fiber.Ctx) error {
 			return c.SendStatus(http.StatusAccepted)

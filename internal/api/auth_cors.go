@@ -12,7 +12,7 @@ import (
 
 type approvedOrigin struct{}
 
-func authCORS(method string, approved func(context.Context, string) (bool, error)) (fiber.Handler, fiber.Handler) {
+func authCORS(method string, approved func(context.Context, string) (bool, error), headers ...string) (fiber.Handler, fiber.Handler) {
 	access := func(c fiber.Ctx) error {
 		c.Vary(fiber.HeaderOrigin)
 
@@ -52,11 +52,6 @@ func authCORS(method string, approved func(context.Context, string) (bool, error
 		}
 
 		return c.Next()
-	}
-
-	headers := []string{fiber.HeaderContentType}
-	if method == fiber.MethodPost {
-		headers = append(headers, keyHeader)
 	}
 
 	preflight := preflightHandler([]string{method}, headers, func(c fiber.Ctx, withHeaders bool) error {

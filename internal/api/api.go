@@ -12,8 +12,8 @@ import (
 
 func Routes(ping func(context.Context) error, verify apikey.Verifier, auth *Auth) func(*fiber.App) {
 	return func(app *fiber.App) {
-		authAccess := func(method string) (fiber.Handler, fiber.Handler) {
-			return authCORS(method, auth.store.AllowsOrigin)
+		authAccess := func(method string, headers ...string) (fiber.Handler, fiber.Handler) {
+			return authCORS(method, auth.store.AllowsOrigin, headers...)
 		}
 
 		require := func(scope string) fiber.Handler {

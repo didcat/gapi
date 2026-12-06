@@ -11,7 +11,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-const keyHeader = "X-API-Key"
+const keyHeader = apikey.Header
 const verifyTimeout = 2 * time.Second
 
 func requireScope(verify apikey.Verifier, scope string) fiber.Handler {

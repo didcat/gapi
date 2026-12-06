@@ -14,12 +14,12 @@ const VerifyEmailPath = "/v1/auth/verify"
 
 func Auth(
 	app *fiber.App,
-	cors func(string) (fiber.Handler, fiber.Handler),
+	cors func(string, ...string) (fiber.Handler, fiber.Handler),
 	require func(string) fiber.Handler,
 	register, verify, exchange fiber.Handler,
 ) {
-	add := func(method, path string, max int, authorize, handler fiber.Handler) {
-		access, preflight := cors(method)
+	add := func(method, path string, max int, authorize, handler fiber.Handler, headers ...string) {
+		access, preflight := cors(method, headers...)
 		limit := limiter.New(limiter.Config{
 			Max:          max,
 			Expiration:   time.Minute,
@@ -35,9 +35,9 @@ func Auth(
 		})
 	}
 
-	add(fiber.MethodPost, "/v1/auth/register", 10, require(apikey.AuthRegister), register)
-	add(fiber.MethodGet, VerifyEmailPath, 30, fiber.Ctx.Next, verify)
-	add(fiber.MethodPost, "/v1/auth/exchange", 30, require(apikey.AuthVerify), exchange)
+	add(fiber.MethodPost, "/v1/auth/register", 10, require(apikey.AuthRegister), register, fiber.HeaderContentType, apikey.Header)
+	add(fiber.MethodGet, VerifyEmailPath, 30, fiber.Ctx.Next, verify, fiber.HeaderContentType)
+	add(fiber.MethodPost, "/v1/auth/exchange", 30, require(apikey.AuthVerify), exchange, fiber.HeaderContentType, apikey.Header)
 }
 
 func rateLimited(c fiber.Ctx) error {

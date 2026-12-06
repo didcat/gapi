@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	Header       = "X-API-Key"
 	MetricsRead  = "metrics:read"
 	AuthRegister = "auth:register"
 	AuthVerify   = "auth:verify"
