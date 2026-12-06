@@ -1,2 +1,3 @@
 /bin/gapi
-/.env
+/.env*
+!/.env.example
