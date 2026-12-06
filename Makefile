@@ -1,9 +1,10 @@
 .PHONY: build run up down test check integration clean
 
+app_env := PORT DATABASE_URL ORIGIN RESEND_KEY MAIL_SENDER MAIL_DEFAULT_LOCALE VERIFICATION_TTL EXCHANGE_TTL SESSION_TTL
+
 define load_env
 if [ -f .env ]; then \
-	set -- $${PORT+"PORT=$$PORT"} $${DATABASE_URL+"DATABASE_URL=$$DATABASE_URL"} \
-		$${GAPI_TEST_DATABASE_URL+"GAPI_TEST_DATABASE_URL=$$GAPI_TEST_DATABASE_URL"}; \
+	set -- $(foreach name,$(app_env) GAPI_TEST_DATABASE_URL,$${$(name)+"$(name)=$$$(name)"}); \
 	. ./.env || exit 1; \
 	for setting do export "$$setting"; done; \
 	export $(1); \
@@ -15,7 +16,7 @@ build:
 	go build -o bin/gapi ./cmd/gapi
 
 run: build
-	@$(call load_env,PORT DATABASE_URL); exec ./bin/gapi
+	@$(call load_env,$(app_env)); exec ./bin/gapi
 
 up:
 	docker compose up --build --detach --wait

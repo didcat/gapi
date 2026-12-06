@@ -13,6 +13,7 @@ import (
 type Config struct {
 	Address  string
 	Database *pgxpool.Config
+	Auth     Auth
 }
 
 func Load() (Config, error) {
@@ -48,7 +49,13 @@ func Load() (Config, error) {
 		return Config{}, errors.New("DATABASE_URL contains invalid pool durations")
 	}
 
+	auth, err := loadAuth()
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
+		Auth:     auth,
 		Address:  net.JoinHostPort("", strconv.FormatUint(n, 10)),
 		Database: db,
 	}, nil

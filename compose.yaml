@@ -7,6 +7,13 @@ services:
     environment:
       DATABASE_URL: postgresql://gapi@db:5432/gapi
       PGPASSFILE: /run/gapi/pgpass
+      ORIGIN: ${ORIGIN:-}
+      RESEND_KEY: ${RESEND_KEY:-}
+      MAIL_SENDER: ${MAIL_SENDER:-}
+      MAIL_DEFAULT_LOCALE: ${MAIL_DEFAULT_LOCALE:-}
+      VERIFICATION_TTL: ${VERIFICATION_TTL:-}
+      EXCHANGE_TTL: ${EXCHANGE_TTL:-}
+      SESSION_TTL: ${SESSION_TTL:-}
     volumes:
       - pgauth:/run/gapi:ro
     ports:
