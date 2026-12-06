@@ -60,13 +60,13 @@ func (s *Store) UpdateProfile(ctx context.Context, token string, patch ProfilePa
 	const update = `
 		UPDATE users AS u SET
 			username = coalesce($2, u.username),
-			display_name = coalesce($3, u.display_name),
+			display_name = CASE WHEN $3::text IS NULL THEN u.display_name ELSE nullif($3, '') END,
 			bio = coalesce($4, u.bio),
 			profile_picture_url = CASE WHEN $5::text IS NULL THEN u.profile_picture_url ELSE nullif($5, '') END,
 			profile_picture_key = CASE WHEN $5::text IS NULL THEN u.profile_picture_key ELSE nullif($6::text, '') END
 		FROM sessions AS s
 		WHERE s.id = $1 AND u.id = s.user_id AND s.expires_at > clock_timestamp()
-		RETURNING u.id, u.email, u.username, u.display_name, u.bio, u.verified_at, u.profile_picture_url`
+		RETURNING u.id, u.email, u.username, coalesce(u.display_name, u.username), u.bio, u.verified_at, u.profile_picture_url`
 	var user User
 	row := tx.QueryRow(ctx, update, id, patch.Username, patch.DisplayName, patch.Bio, patch.PictureURL, patch.PictureKey)
 	err = row.Scan(&user.ID, &user.Email, &user.Username, &user.DisplayName, &user.Bio, &user.VerifiedAt, &user.ProfilePictureURL)

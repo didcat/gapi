@@ -137,7 +137,7 @@ func TestConcurrentRegistrationUsernameCollision(t *testing.T) {
 
 	const check = `
 		SELECT count(*) FROM sessions AS s JOIN users AS u ON u.id = s.user_id
-		WHERE u.email = $1 AND u.username = 'felizluna000002' AND u.display_name = u.username`
+		WHERE u.email = $1 AND u.username = 'felizluna000002' AND u.display_name IS NULL`
 	var sessions int
 	if err := pool.QueryRow(ctx, check, registrationEmail).Scan(&sessions); err != nil || sessions != len(links) {
 		t.Fatalf("expected two sessions for the same new profile after a username collision, got %d: %v", sessions, err)

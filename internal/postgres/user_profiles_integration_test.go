@@ -33,7 +33,7 @@ func TestUserProfileMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Migrate(ctx, pool); err != nil {
+	if err := migrate(ctx, pool, migrationsThrough(t, "0007_user_profiles.sql")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -70,12 +70,13 @@ func TestUserProfileConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var username, display string
+	var username string
+	var display *string
 	const insert = `
 		INSERT INTO users (email, username) VALUES ('profile@example.org', 'Ca7')
 		RETURNING username, display_name`
-	if err := pool.QueryRow(ctx, insert).Scan(&username, &display); err != nil || username != "Ca7" || display != username {
-		t.Fatalf("expected original case in username and display name: %v", err)
+	if err := pool.QueryRow(ctx, insert).Scan(&username, &display); err != nil || username != "Ca7" || display != nil {
+		t.Fatalf("expected original username case and no stored display name: %v", err)
 	}
 
 	reject := func(code, sql string, args ...any) {
@@ -102,6 +103,8 @@ func TestUserProfileConstraints(t *testing.T) {
 	reject("23514", update, "cat", strings.Repeat("猫", 65), "")
 	reject("23514", update, "cat", "Cat", strings.Repeat("猫", 501))
 	reject("23502", update, nil, "Cat", "")
-	reject("23502", update, "cat", nil, "")
+	if _, err := pool.Exec(ctx, update, "cat", nil, ""); err != nil {
+		t.Fatalf("could not clear display name: %v", err)
+	}
 	reject("23502", update, "cat", "Cat", nil)
 }
