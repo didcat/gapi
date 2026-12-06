@@ -8,7 +8,7 @@ Completion requires public registration with no user row until a valid email lin
 
 1. Done. Redirect parsing and path glob tests pass, including rejection of wildcard hosts, ambiguous paths and external domains.
 2. Done. Reusable HTML and plain-text mail, all three locales and mocked Resend delivery pass race tests and vet.
-3. The migration, restricted redirect allowlist, pending requests and delivery cleanup pass PostgreSQL integration tests. Atomic verification and session exchange follow.
+3. Done. Verification, verified users and session exchange pass expiry, rollback and concurrent redemption tests against disposable PostgreSQL 18.
 4. Configure the public API origin, mail settings and token lifetimes. Add public, rate-limited routes and wire them into the service.
 5. Verify the complete HTTP flow, document application and operator setup, and run the final Go and database checks.
 
