@@ -17,6 +17,7 @@ type User struct {
 	Bio               string    `json:"bio"`
 	VerifiedAt        time.Time `json:"verified_at"`
 	ProfilePictureURL *string   `json:"profile_picture_url,omitempty"`
+	ProfilePictureKey string    `json:"-"`
 }
 
 type Session struct {
@@ -125,11 +126,11 @@ func (s *Store) Exchange(ctx context.Context, token string) (Session, error) {
 			WHERE s.id = $2 AND u.id = s.user_id
 				AND s.exchange_expires_at > clock_timestamp() AND s.expires_at > clock_timestamp()
 			RETURNING s.expires_at, u.id, u.email, u.verified_at, u.profile_picture_url,
-				u.username, coalesce(u.display_name, u.username), u.bio`
+				u.username, coalesce(u.display_name, u.username), u.bio, coalesce(u.profile_picture_key, '')`
 		row := tx.QueryRow(ctx, swap, digest(session.Token), id)
 		user := &session.User
 		err := row.Scan(&session.ExpiresAt, &user.ID, &user.Email, &user.VerifiedAt, &user.ProfilePictureURL,
-			&user.Username, &user.DisplayName, &user.Bio)
+			&user.Username, &user.DisplayName, &user.Bio, &user.ProfilePictureKey)
 
 		return tokenError(err)
 	})
@@ -146,12 +147,13 @@ func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
 	}
 
 	const find = `
-		SELECT u.id, u.email, u.verified_at, u.profile_picture_url, u.username, coalesce(u.display_name, u.username), u.bio
+		SELECT u.id, u.email, u.verified_at, u.profile_picture_url, u.username,
+			coalesce(u.display_name, u.username), u.bio, coalesce(u.profile_picture_key, '')
 		FROM sessions AS s JOIN users AS u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > clock_timestamp()`
 	var user User
 	err := s.pool.QueryRow(ctx, find, digest(token)).Scan(&user.ID, &user.Email, &user.VerifiedAt, &user.ProfilePictureURL,
-		&user.Username, &user.DisplayName, &user.Bio)
+		&user.Username, &user.DisplayName, &user.Bio, &user.ProfilePictureKey)
 	if err != nil {
 		return User{}, tokenError(err)
 	}

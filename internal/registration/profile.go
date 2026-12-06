@@ -66,10 +66,12 @@ func (s *Store) UpdateProfile(ctx context.Context, token string, patch ProfilePa
 			profile_picture_key = CASE WHEN $5::text IS NULL THEN u.profile_picture_key ELSE nullif($6::text, '') END
 		FROM sessions AS s
 		WHERE s.id = $1 AND u.id = s.user_id AND s.expires_at > clock_timestamp()
-		RETURNING u.id, u.email, u.username, coalesce(u.display_name, u.username), u.bio, u.verified_at, u.profile_picture_url`
+		RETURNING u.id, u.email, u.username, coalesce(u.display_name, u.username), u.bio, u.verified_at,
+			u.profile_picture_url, coalesce(u.profile_picture_key, '')`
 	var user User
 	row := tx.QueryRow(ctx, update, id, patch.Username, patch.DisplayName, patch.Bio, patch.PictureURL, patch.PictureKey)
-	err = row.Scan(&user.ID, &user.Email, &user.Username, &user.DisplayName, &user.Bio, &user.VerifiedAt, &user.ProfilePictureURL)
+	err = row.Scan(&user.ID, &user.Email, &user.Username, &user.DisplayName, &user.Bio, &user.VerifiedAt,
+		&user.ProfilePictureURL, &user.ProfilePictureKey)
 	if err != nil {
 		return User{}, "", profileError(err)
 	}
@@ -83,6 +85,15 @@ func (s *Store) UpdateProfile(ctx context.Context, token string, patch ProfilePa
 	}
 
 	return user, oldKey, nil
+}
+
+func (s *Store) HasProfilePicture(ctx context.Context, userID int64, key string) (bool, error) {
+	const query = "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND profile_picture_key = $2)"
+
+	var found bool
+	err := s.pool.QueryRow(ctx, query, userID, key).Scan(&found)
+
+	return found, err
 }
 
 func profileError(err error) error {
