@@ -133,6 +133,24 @@ func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
 	return user, nil
 }
 
+func (s *Store) Logout(ctx context.Context, token string) error {
+	if len(token) != base64.RawURLEncoding.EncodedLen(tokenBytes) {
+		return ErrToken
+	}
+
+	const remove = "DELETE FROM sessions WHERE token_hash = $1 AND expires_at > clock_timestamp()"
+	tag, err := s.pool.Exec(ctx, remove, digest(token))
+	if err != nil {
+		return err
+	}
+
+	if tag.RowsAffected() == 0 {
+		return ErrToken
+	}
+
+	return nil
+}
+
 func tokenError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrToken

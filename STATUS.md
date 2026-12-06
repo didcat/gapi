@@ -1,3 +1,11 @@
+# Logout
+
+Active. Add `POST /v1/auth/logout` with an `auth:register` application key and the current session bearer. Return 204 after deleting that active session. Confirmation requires immediate rejection by `/v1/auth/me` and continued access from a second session.
+
+1. Done. Atomic deletion of an active session by bearer hash passed focused PostgreSQL 18 race tests, including concurrent requests and isolation between sessions for one user.
+2. Reuse the authenticated session request format, mount logout in the auth router and verify the complete HTTP flow.
+3. Document the endpoint and run the final Go and PostgreSQL checks.
+
 # Passwordless registration and sign-in
 
 Implemented and awaiting human acceptance. Earlier work passed human validation.

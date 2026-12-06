@@ -292,3 +292,89 @@ func TestSessionUser(t *testing.T) {
 
 	reject(session.Token)
 }
+
+func TestLogout(t *testing.T) {
+	pool, store := registrationStore(t)
+	ctx := t.Context()
+	allowRegistration(t, pool)
+
+	reject := func(token string) {
+		t.Helper()
+
+		if err := store.Logout(ctx, token); !errors.Is(err, registration.ErrToken) {
+			t.Fatalf("expected logout to reject the credential: %v", err)
+		}
+	}
+
+	openSession := func() registration.Session {
+		t.Helper()
+
+		token, err := store.Start(ctx, registrationEmail, callback)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reject(token)
+
+		location, err := store.Verify(ctx, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		target, err := url.Parse(location)
+		if err != nil {
+			t.Fatal("invalid callback")
+		}
+
+		exchange := target.Query().Get("token")
+		reject(exchange)
+
+		session, err := store.Exchange(ctx, exchange)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return session
+	}
+
+	current := openSession()
+	other := openSession()
+	reject("")
+	reject(strings.Repeat("A", 43))
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range cap(results) {
+		go func() {
+			<-start
+			results <- store.Logout(ctx, current.Token)
+		}()
+	}
+
+	close(start)
+
+	var successes int
+	for range cap(results) {
+		if err := <-results; err == nil {
+			successes++
+		} else if !errors.Is(err, registration.ErrToken) {
+			t.Fatal(err)
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("expected one successful logout, got %d", successes)
+	}
+
+	if _, err := store.SessionUser(ctx, current.Token); !errors.Is(err, registration.ErrToken) {
+		t.Fatalf("logged-out session still identifies its user: %v", err)
+	}
+
+	if user, err := store.SessionUser(ctx, other.Token); err != nil || user != current.User {
+		t.Fatalf("logout affected another session belonging to the user: %v", err)
+	}
+
+	if _, err := pool.Exec(ctx, "UPDATE sessions SET expires_at = clock_timestamp()"); err != nil {
+		t.Fatal(err)
+	}
+
+	reject(other.Token)
+}
