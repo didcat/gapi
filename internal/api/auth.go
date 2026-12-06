@@ -131,6 +131,8 @@ func (a *Auth) exchange(c fiber.Ctx) error {
 
 	c.Set(fiber.HeaderCacheControl, "no-store")
 
+	session.User = a.presentUser(session.User)
+
 	return c.JSON(struct {
 		Data registration.Session `json:"data"`
 	}{Data: session})
@@ -178,13 +180,13 @@ func (a *Auth) me(c fiber.Ctx, ctx context.Context, token string) error {
 		return sessionError(c, err)
 	}
 
-	return userResponse(c, user)
+	return a.userResponse(c, user)
 }
 
-func userResponse(c fiber.Ctx, user registration.User) error {
+func (a *Auth) userResponse(c fiber.Ctx, user registration.User) error {
 	return c.JSON(struct {
 		Data registration.User `json:"data"`
-	}{Data: user})
+	}{Data: a.presentUser(user)})
 }
 
 func (a *Auth) logout(c fiber.Ctx, ctx context.Context, token string) error {

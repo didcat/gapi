@@ -43,13 +43,17 @@ func (a *Auth) updateProfile(c fiber.Ctx, ctx context.Context, token string) err
 			return unavailable(c)
 		}
 
+		url := a.pictureURL(key)
+		if url == "" {
+			return unavailable(c)
+		}
+
 		if err := a.pictures.Put(ctx, key, form.ContentType, form.Picture); err != nil {
 			a.discardPicture(ctx, key)
 
 			return unavailable(c)
 		}
 
-		url := a.pictures.URL(key)
 		form.Patch.PictureKey = &key
 		form.Patch.PictureURL = &url
 	}
@@ -74,7 +78,7 @@ func (a *Auth) updateProfile(c fiber.Ctx, ctx context.Context, token string) err
 		a.discardPicture(ctx, oldKey)
 	}
 
-	return userResponse(c, user)
+	return a.userResponse(c, user)
 }
 
 func (a *Auth) discardPicture(ctx context.Context, key string) {

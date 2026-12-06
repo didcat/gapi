@@ -29,6 +29,8 @@ func Routes(ping func(context.Context) error, verify apikey.Verifier, auth *Auth
 			Logout:   withSessionToken(auth.logout),
 		})
 
+		router.ProfilePictures(app, auth.readPicture)
+
 		reads := []string{fiber.MethodGet, fiber.MethodHead}
 		access, preflight := corsHandlers(reads)
 

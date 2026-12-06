@@ -3,7 +3,7 @@
 Active. Return a stable public gapi link for each current managed picture when no public CDN base is configured. GET and HEAD on that link must verify the stored user/key association and redirect to a fresh, five-minute, method-specific signed S3 URL. Existing uploads must work on the next profile read.
 
 1. Done. Storage signatures and PostgreSQL association checks passed. Exchange, profile reads and updates carry the managed key internally, including for uploads created before this change.
-2. Mount the public picture module, render managed picture URLs on all user responses, and exercise private, CDN and legacy external delivery.
+2. Done. The public picture module issues no-store redirects after checking the current object. Wire tests passed for older uploads, GET/HEAD signatures, replacement, removal, explicit CDNs and external URLs. Enable private delivery as the default and finalize the guide.
 3. Update the storage guide and verify the full Go and database gates.
 
 # Passwordless registration and sign-in
