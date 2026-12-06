@@ -2,7 +2,7 @@
 
 Implemented and awaiting human acceptance. Earlier work passed human validation.
 
-The public registration route sends a localized verification link for both new and returning users. The first successful verification creates the user. Each verification atomically opens a session, consumes the link and redirects to its stored, revalidated callback. The receiving app exchanges a one-time token for the verified user and an expiring session credential. All three credentials are stored as hashes.
+The registration route requires an application key with `auth:register` and sends a localized verification link for both new and returning users. The first successful verification creates the user. Each verification atomically opens a session, consumes the link and redirects to its stored, revalidated callback. The receiving app exchanges a one-time token for the verified user and an expiring session credential. All three credentials are stored as hashes.
 
 The PostgreSQL callback allowlist starts empty. Approve the receiving application's HTTPS callback on did.cat or a literal subdomain. The [registration guide](docs/registration.md) documents setup, expiry, browser behavior, rate limits and the complete HTTP contract.
 
@@ -10,7 +10,7 @@ The API entry point mounts one file per routing module in `internal/api/router`.
 
 ## Auth API key scopes
 
-The registry migration and its PostgreSQL 18 tests are complete. Existing keys retain their original grants. Next, enforce `auth:register` on registration and `auth:verify` on exchange. The emailed GET uses only its verification token. Verify the HTTP flow, then document the client contract and run the final Go and database gates.
+Registration and exchange enforce `auth:register` and `auth:verify` respectively. The emailed GET accepts its one-time token and browser preflights are key-free. The PostgreSQL HTTP test confirms denial for missing, wrong-scope and revoked keys, followed by a successful exchange with the same token. Complete the client documentation and final verification.
 
 ## Validation
 

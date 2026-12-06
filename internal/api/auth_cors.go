@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 
 	"did.cat/gapi/internal/api/response"
 	"did.cat/gapi/internal/redirect"
@@ -53,7 +54,12 @@ func authCORS(method string, approved func(context.Context, string) (bool, error
 		return c.Next()
 	}
 
-	preflight := preflightHandler([]string{method}, []string{fiber.HeaderContentType}, func(c fiber.Ctx, withHeaders bool) error {
+	headers := []string{fiber.HeaderContentType}
+	if method == fiber.MethodPost {
+		headers = append(headers, keyHeader)
+	}
+
+	preflight := preflightHandler([]string{method}, headers, func(c fiber.Ctx, withHeaders bool) error {
 		origin, ok := c.Locals(approvedOrigin{}).(string)
 		if !ok {
 			return response.Error(c, fiber.StatusForbidden, "origin_denied", "Origin is not allowed.")
@@ -63,7 +69,7 @@ func authCORS(method string, approved func(context.Context, string) (bool, error
 		c.Set(fiber.HeaderAccessControlAllowMethods, method)
 
 		if withHeaders {
-			c.Set(fiber.HeaderAccessControlAllowHeaders, fiber.HeaderContentType)
+			c.Set(fiber.HeaderAccessControlAllowHeaders, strings.Join(headers, ", "))
 		}
 
 		return c.SendStatus(fiber.StatusNoContent)

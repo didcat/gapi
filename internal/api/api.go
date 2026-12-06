@@ -16,13 +16,17 @@ func Routes(ping func(context.Context) error, verify apikey.Verifier, auth *Auth
 			return authCORS(method, auth.store.AllowsOrigin)
 		}
 
-		router.Auth(app, authAccess, auth.register, auth.verify, auth.exchange)
+		require := func(scope string) fiber.Handler {
+			return requireScope(verify, scope)
+		}
+
+		router.Auth(app, authAccess, require, auth.register, auth.verify, auth.exchange)
 
 		reads := []string{fiber.MethodGet, fiber.MethodHead}
 		access, preflight := corsHandlers(reads)
 
 		app.Use(access)
-		router.Probes(app, reads, requireScope(verify, apikey.MetricsRead), preflight, ping)
+		router.Probes(app, reads, require(apikey.MetricsRead), preflight, ping)
 
 		app.Use(func(c fiber.Ctx) error {
 			return response.Error(c, fiber.StatusNotFound, "not_found", "Route not found.")

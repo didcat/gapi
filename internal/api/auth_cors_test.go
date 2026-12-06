@@ -72,7 +72,8 @@ func TestAuthCORS(t *testing.T) {
 	}{
 		{"POST", "Content-Type", 204},
 		{"POST", "", 204},
-		{"POST", "X-API-Key", 403},
+		{"POST", "Content-Type, X-API-Key", 204},
+		{"POST", "Authorization", 403},
 		{"GET", "Content-Type", 403},
 		{"", "Content-Type", 400},
 	} {
@@ -94,8 +95,13 @@ func TestAuthCORS(t *testing.T) {
 			t.Errorf("preflight %+v: got %d, headers %v", tc, res.StatusCode, h)
 		}
 
+		wantHeaders := ""
+		if tc.headers != "" {
+			wantHeaders = "Content-Type, X-API-Key"
+		}
+
 		if tc.status == 204 && (h.Get("Access-Control-Allow-Methods") != "POST" ||
-			h.Get("Access-Control-Allow-Headers") != tc.headers || h.Get("Access-Control-Allow-Origin") != approved ||
+			h.Get("Access-Control-Allow-Headers") != wantHeaders || h.Get("Access-Control-Allow-Origin") != approved ||
 			h.Get("Access-Control-Allow-Credentials") != "" || h.Get("Allow") != "POST, OPTIONS") {
 			t.Errorf("preflight %+v: invalid permissions %v", tc, h)
 		}

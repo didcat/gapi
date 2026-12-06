@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+
+	"did.cat/gapi/internal/apikey"
 )
 
 func TestAuthRateLimits(t *testing.T) {
@@ -13,12 +16,12 @@ func TestAuthRateLimits(t *testing.T) {
 	const origin = "https://app.did.cat"
 
 	for _, route := range []struct {
-		method, path string
-		limit        int
+		method, path  string
+		limit, status int
 	}{
-		{"POST", "/v1/auth/register", 10},
-		{"GET", "/v1/auth/verify", 30},
-		{"POST", "/v1/auth/exchange", 30},
+		{"POST", "/v1/auth/register", 10, http.StatusUnauthorized},
+		{"GET", "/v1/auth/verify", 30, http.StatusBadRequest},
+		{"POST", "/v1/auth/exchange", 30, http.StatusUnauthorized},
 	} {
 		for i := range route.limit + 1 {
 			r := httptest.NewRequest(route.method, route.path, nil)
@@ -27,7 +30,7 @@ func TestAuthRateLimits(t *testing.T) {
 			res, body := send(r)
 
 			if i < route.limit {
-				if res.StatusCode != http.StatusBadRequest {
+				if res.StatusCode != route.status {
 					t.Fatalf("%s attempt %d: got %d", route.path, i+1, res.StatusCode)
 				}
 
@@ -44,7 +47,15 @@ func TestAuthRateLimits(t *testing.T) {
 }
 
 func TestRegistrationRejectsInvalidInputs(t *testing.T) {
-	send := routeClient(t, Routes(nil, nil, &Auth{locale: "en"}))
+	verify := func(_ context.Context, key, scope string) error {
+		if key != testKey || scope != apikey.AuthRegister {
+			return apikey.ErrScope
+		}
+
+		return nil
+	}
+
+	send := routeClient(t, Routes(nil, verify, &Auth{locale: "en"}))
 
 	for _, tc := range []struct {
 		email, destination, locale string
@@ -58,6 +69,7 @@ func TestRegistrationRejectsInvalidInputs(t *testing.T) {
 		body := `{"email":"` + tc.email + `","redirect_url":"` + tc.destination + `","locale":"` + tc.locale + `"}`
 		req := httptest.NewRequest(http.MethodPost, "/v1/auth/register", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(keyHeader, testKey)
 
 		if res, _ := send(req); res.StatusCode != tc.status {
 			t.Fatalf("registration status %d, want %d", res.StatusCode, tc.status)

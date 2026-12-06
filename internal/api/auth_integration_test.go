@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"did.cat/gapi/internal/apikey"
 	"did.cat/gapi/internal/config"
 	"did.cat/gapi/internal/email"
 	"did.cat/gapi/internal/postgres"
@@ -70,7 +71,7 @@ func authDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func TestPublicRegistrationFlow(t *testing.T) {
+func TestScopedRegistrationFlow(t *testing.T) {
 	const origin = "https://did.cat"
 	const callback = origin + "/app/accept?state=test"
 	const address = "subscriber@example.org"
@@ -82,6 +83,28 @@ func TestPublicRegistrationFlow(t *testing.T) {
 	pool := authDatabase(t)
 	if _, err := pool.Exec(ctx, "INSERT INTO registration_redirects (pattern) VALUES ($1)", origin+"/app/*"); err != nil {
 		t.Fatal(err)
+	}
+
+	issue := func(scope string) (string, string) {
+		t.Helper()
+
+		const sql = "SELECT api_key, fingerprint FROM issue_api_key('auth-flow', ARRAY[$1]::text[])"
+		var key, fingerprint string
+		if err := pool.QueryRow(ctx, sql, scope).Scan(&key, &fingerprint); err != nil {
+			t.Fatal("cannot issue scoped test key")
+		}
+
+		return key, fingerprint
+	}
+
+	registerKey, _ := issue("auth:register")
+	verifyKey, _ := issue("auth:verify")
+	revoked, fingerprint := issue("auth:verify")
+
+	const revoke = "UPDATE api_keys SET revoked_at = now() WHERE key_hash = decode($1, 'hex')"
+	tag, err := pool.Exec(ctx, revoke, fingerprint)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("cannot revoke test key")
 	}
 
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -110,7 +133,7 @@ func TestPublicRegistrationFlow(t *testing.T) {
 	}
 
 	store := registration.NewStore(pool, cfg.VerificationTTL, cfg.ExchangeTTL, cfg.SessionTTL)
-	routes := Routes(pool.Ping, verifyTestKey, NewAuth(cfg, store, send))
+	routes := Routes(pool.Ping, apikey.NewVerifier(pool), NewAuth(cfg, store, send))
 	run, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(run, ln, time.Second, routes) }()
@@ -127,12 +150,22 @@ func TestPublicRegistrationFlow(t *testing.T) {
 	}
 	t.Cleanup(client.CloseIdleConnections)
 
-	request := func(method, path, body string, status int) (http.Header, string) {
+	request := func(method, path, body, key string, status int) (http.Header, string) {
 		t.Helper()
 
 		req, err := http.NewRequestWithContext(ctx, method, "http://"+ln.Addr().String()+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal("invalid test request")
+		}
+
+		if key != "" {
+			req.Header.Set(keyHeader, key)
+		}
+
+		if method == http.MethodOptions {
+			req.Header.Set("Origin", origin)
+			req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+			req.Header.Set("Access-Control-Request-Headers", "Content-Type, X-API-Key")
 		}
 
 		if method == http.MethodPost {
@@ -183,17 +216,26 @@ func TestPublicRegistrationFlow(t *testing.T) {
 		return u.RequestURI()
 	}
 
-	request("POST", register, payload, 503)
+	for _, path := range []string{register, exchange} {
+		header, _ := request("OPTIONS", path, "", "", 204)
+		if header.Get("Access-Control-Allow-Origin") != origin || !strings.Contains(header.Get("Access-Control-Allow-Headers"), keyHeader) {
+			t.Fatal("preflight did not allow the client key header")
+		}
+	}
+
+	request("POST", register, payload, "", 401)
+	request("POST", register, payload, verifyKey, 403)
+	request("POST", register, payload, registerKey, 503)
 	failed := verifyPath()
-	_, denied := request("GET", failed, "", 400)
+	_, denied := request("GET", failed, "", "", 400)
 	if !strings.Contains(denied, `"code":"invalid_token"`) {
 		t.Fatal("expected the undelivered link to be invalid")
 	}
 
-	_, first := request("POST", register, payload, 202)
+	_, first := request("POST", register, payload, registerKey, 202)
 	path := verifyPath()
-	request("HEAD", path, "", 405)
-	header, _ := request("GET", path, "", 303)
+	request("HEAD", path, "", "", 405)
+	header, _ := request("GET", path, "", "", 303)
 	if header.Get("Cache-Control") != "no-store" || header.Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("verification response lacks cache or referrer protection")
 	}
@@ -201,10 +243,13 @@ func TestPublicRegistrationFlow(t *testing.T) {
 	if err != nil || u.Scheme+"://"+u.Host+u.Path != origin+"/app/accept" || u.Query().Get("state") != "test" || u.Query().Get("token") == "" {
 		t.Fatal("invalid approved callback or missing exchange token")
 	}
-	request("GET", path, "", 400)
+	request("GET", path, "", "", 400)
 
 	body := `{"token":"` + u.Query().Get("token") + `"}`
-	_, data := request("POST", exchange, body, 200)
+	request("POST", exchange, body, "", 401)
+	request("POST", exchange, body, registerKey, 403)
+	request("POST", exchange, body, revoked, 401)
+	_, data := request("POST", exchange, body, verifyKey, 200)
 	var result struct {
 		Data struct {
 			Token     string
@@ -216,9 +261,9 @@ func TestPublicRegistrationFlow(t *testing.T) {
 		result.Data.User.ID <= 0 || result.Data.User.Email != address || result.Data.User.VerifiedAt.IsZero() {
 		t.Fatal("session exchange omitted the active bearer or verified user")
 	}
-	request("POST", exchange, body, 400)
+	request("POST", exchange, body, verifyKey, 400)
 
-	_, existing := request("POST", register, payload, 202)
+	_, existing := request("POST", register, payload, registerKey, 202)
 	if existing != first || verifyPath() == path {
 		t.Fatal("existing user did not receive an equivalent response and a fresh verification link")
 	}
