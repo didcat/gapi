@@ -5,6 +5,7 @@
 - Every commit will be reviewed by a human developer. Expect eyes on your work.
 - Be conservative with delegation. Each spawned agent must have an exclusive task, defined goal and bounded scope.
 - Expect the repository to be public. Keep secrets, credentials, personal data and machine-specific paths out of tracked files and logs.
+- Never assume anything, always ask question if ambiguous.
 
 ## Planning and development
 
