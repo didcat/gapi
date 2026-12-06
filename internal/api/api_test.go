@@ -1,4 +1,4 @@
-package router
+package api
 
 import (
 	"context"
@@ -78,7 +78,7 @@ func TestProbes(t *testing.T) {
 		calls.Add(1)
 
 		deadline, ok := ctx.Deadline()
-		if !ok || time.Until(deadline) > readyTimeout {
+		if !ok || time.Until(deadline) > 2*time.Second {
 			t.Error("readiness check needs a bounded deadline")
 		}
 
@@ -139,7 +139,10 @@ func TestRouteErrors(t *testing.T) {
 		r := httptest.NewRequest(tc.method, tc.path, tc.body)
 		res, data := send(r)
 
-		var body response
+		var body struct {
+			Data  json.RawMessage
+			Error *struct{ Code string }
+		}
 		if err := json.Unmarshal([]byte(data), &body); err != nil {
 			t.Fatal(err)
 		}

@@ -1,9 +1,11 @@
-package router
+package api
 
 import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"did.cat/gapi/internal/api/response"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -37,7 +39,7 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 		if len(origins) > 1 || (len(origins) == 1 && !allowedOrigin(string(origins[0]))) {
 			c.Vary(fiber.HeaderOrigin)
 
-			return writeError(c, fiber.StatusForbidden, "origin_denied", "Origin is not allowed.")
+			return response.Error(c, fiber.StatusForbidden, "origin_denied", "Origin is not allowed.")
 		}
 
 		if options {
@@ -48,8 +50,6 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 	}
 
 	preflight := func(c fiber.Ctx) error {
-		c.Set(fiber.HeaderAllow, probeMethods)
-
 		h := c.GetReqHeaders()
 		methods := h[fiber.HeaderAccessControlRequestMethod]
 		headers := h[fiber.HeaderAccessControlRequestHeaders]
@@ -59,11 +59,11 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 		}
 
 		if len(methods) != 1 || c.Get(fiber.HeaderOrigin) == "" {
-			return writeError(c, fiber.StatusBadRequest, "invalid_preflight", "Preflight requires one method and origin.")
+			return response.Error(c, fiber.StatusBadRequest, "invalid_preflight", "Preflight requires one method and origin.")
 		}
 
 		if !slices.Contains(reads, methods[0]) || !allowedHeaders(headers) {
-			return writeError(c, fiber.StatusForbidden, "preflight_denied", "Requested method or headers are not allowed.")
+			return response.Error(c, fiber.StatusForbidden, "preflight_denied", "Requested method or headers are not allowed.")
 		}
 
 		if len(headers) > 0 {
