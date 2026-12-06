@@ -136,30 +136,40 @@ func (a *Auth) exchange(c fiber.Ctx) error {
 	}{Data: session})
 }
 
-func withSessionToken(next func(fiber.Ctx, context.Context, string) error) fiber.Handler {
+type sessionHandler func(fiber.Ctx, context.Context, string) error
+
+func withSessionToken(next sessionHandler) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		req := c.Request()
-		if len(req.URI().QueryString()) > 0 || req.Header.ContentLength() > 0 || c.Get(fiber.HeaderTransferEncoding) != "" {
+		if c.Request().Header.ContentLength() > 0 || c.Get(fiber.HeaderTransferEncoding) != "" {
 			return invalidRequest(c)
 		}
 
-		headers := req.Header.PeekAll(fiber.HeaderAuthorization)
-		if len(headers) != 1 {
-			return sessionRequired(c)
-		}
-
-		scheme, token, ok := strings.Cut(string(headers[0]), " ")
-		if !ok || !strings.EqualFold(scheme, "Bearer") {
-			return sessionRequired(c)
-		}
-
-		ctx, cancel := context.WithTimeout(c.Context(), verifyTimeout)
-		defer cancel()
-
-		c.Set(fiber.HeaderCacheControl, "no-store")
-
-		return next(c, ctx, strings.TrimLeft(token, " "))
+		return sessionRequest(c, verifyTimeout, next)
 	}
+}
+
+func sessionRequest(c fiber.Ctx, timeout time.Duration, next sessionHandler) error {
+	req := c.Request()
+	if len(req.URI().QueryString()) > 0 {
+		return invalidRequest(c)
+	}
+
+	headers := req.Header.PeekAll(fiber.HeaderAuthorization)
+	if len(headers) != 1 {
+		return sessionRequired(c)
+	}
+
+	scheme, token, ok := strings.Cut(string(headers[0]), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return sessionRequired(c)
+	}
+
+	ctx, cancel := context.WithTimeout(c.Context(), timeout)
+	defer cancel()
+
+	c.Set(fiber.HeaderCacheControl, "no-store")
+
+	return next(c, ctx, strings.TrimLeft(token, " "))
 }
 
 func (a *Auth) me(c fiber.Ctx, ctx context.Context, token string) error {
@@ -168,6 +178,10 @@ func (a *Auth) me(c fiber.Ctx, ctx context.Context, token string) error {
 		return sessionError(c, err)
 	}
 
+	return userResponse(c, user)
+}
+
+func userResponse(c fiber.Ctx, user registration.User) error {
 	return c.JSON(struct {
 		Data registration.User `json:"data"`
 	}{Data: user})

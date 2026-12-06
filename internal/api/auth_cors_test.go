@@ -16,7 +16,8 @@ func TestAuthCORS(t *testing.T) {
 	const unavailable = "https://app.did.cat:8080"
 
 	send := routeClient(t, func(app *fiber.App) {
-		access, preflight := authCORS(http.MethodPost, func(ctx context.Context, origin string) (bool, error) {
+		methods := map[string][]string{http.MethodPost: {fiber.HeaderContentType, keyHeader}}
+		access, preflight := authCORS(methods, func(ctx context.Context, origin string) (bool, error) {
 			if _, ok := ctx.Deadline(); !ok {
 				t.Error("unbounded origin lookup")
 			}
@@ -26,7 +27,7 @@ func TestAuthCORS(t *testing.T) {
 			}
 
 			return origin == approved, nil
-		}, fiber.HeaderContentType, keyHeader)
+		})
 
 		app.Post("/auth", access, func(c fiber.Ctx) error {
 			return c.SendStatus(http.StatusAccepted)
@@ -102,7 +103,7 @@ func TestAuthCORS(t *testing.T) {
 
 		if tc.status == 204 && (h.Get("Access-Control-Allow-Methods") != "POST" ||
 			h.Get("Access-Control-Allow-Headers") != wantHeaders || h.Get("Access-Control-Allow-Origin") != approved ||
-			h.Get("Access-Control-Allow-Credentials") != "" || h.Get("Allow") != "POST, OPTIONS") {
+			h.Get("Access-Control-Allow-Credentials") != "") {
 			t.Errorf("preflight %+v: invalid permissions %v", tc, h)
 		}
 	}

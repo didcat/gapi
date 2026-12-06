@@ -1,6 +1,7 @@
 package router
 
 import (
+	"strings"
 	"time"
 
 	"did.cat/gapi/internal/api/response"
@@ -12,34 +13,66 @@ import (
 
 const VerifyEmailPath = "/v1/auth/verify"
 
-func Auth(
-	app *fiber.App,
-	cors func(string, ...string) (fiber.Handler, fiber.Handler),
-	require func(string) fiber.Handler,
-	register, verify, exchange, me, logout fiber.Handler,
-) {
-	add := func(method, path string, max int, authorize, handler fiber.Handler, headers ...string) {
-		access, preflight := cors(method, headers...)
-		limit := limiter.New(limiter.Config{
-			Max:          max,
-			Expiration:   time.Minute,
-			LimitReached: rateLimited,
-		})
+type AuthHandlers struct {
+	Register fiber.Handler
+	Verify   fiber.Handler
+	Exchange fiber.Handler
+	Me       fiber.Handler
+	Logout   fiber.Handler
+}
 
-		app.Add([]string{method}, path, access, limit, authorize, handler)
-		app.Options(path, access, preflight)
+func Auth(app *fiber.App, cors func(map[string][]string) (fiber.Handler, fiber.Handler), require func(string) fiber.Handler, handlers AuthHandlers) {
+	type method struct {
+		verb      string
+		max       int
+		authorize fiber.Handler
+		handler   fiber.Handler
+		headers   []string
+	}
+
+	add := func(path string, methods ...method) {
+		headers := make(map[string][]string, len(methods))
+		verbs := make([]string, 0, len(methods)+1)
+		for _, m := range methods {
+			headers[m.verb] = m.headers
+			verbs = append(verbs, m.verb)
+		}
+
+		allow := strings.Join(append(verbs, fiber.MethodOptions), ", ")
+		access, preflight := cors(headers)
+
+		for _, m := range methods {
+			limit := limiter.New(limiter.Config{
+				Max:          m.max,
+				Expiration:   time.Minute,
+				LimitReached: rateLimited,
+			})
+
+			app.Add([]string{m.verb}, path, access, limit, m.authorize, m.handler)
+		}
+
+		app.Options(path, access, func(c fiber.Ctx) error {
+			c.Set(fiber.HeaderAllow, allow)
+
+			return preflight(c)
+		})
 		app.All(path, func(c fiber.Ctx) error {
-			c.Set(fiber.HeaderAllow, method+", OPTIONS")
+			c.Set(fiber.HeaderAllow, allow)
 
 			return response.Error(c, fiber.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed.")
 		})
 	}
 
-	add(fiber.MethodPost, "/v1/auth/register", 10, require(apikey.AuthRegister), register, fiber.HeaderContentType, apikey.Header)
-	add(fiber.MethodGet, VerifyEmailPath, 30, fiber.Ctx.Next, verify, fiber.HeaderContentType)
-	add(fiber.MethodPost, "/v1/auth/exchange", 30, require(apikey.AuthVerify), exchange, fiber.HeaderContentType, apikey.Header)
-	add(fiber.MethodGet, "/v1/auth/me", 30, require(apikey.AuthVerify), me, apikey.Header, fiber.HeaderAuthorization)
-	add(fiber.MethodPost, "/v1/auth/logout", 30, require(apikey.AuthRegister), logout, apikey.Header, fiber.HeaderAuthorization)
+	json := []string{fiber.HeaderContentType, apikey.Header}
+	session := []string{apikey.Header, fiber.HeaderAuthorization}
+	register := require(apikey.AuthRegister)
+	verify := require(apikey.AuthVerify)
+
+	add("/v1/auth/register", method{fiber.MethodPost, 10, register, handlers.Register, json})
+	add(VerifyEmailPath, method{fiber.MethodGet, 30, fiber.Ctx.Next, handlers.Verify, []string{fiber.HeaderContentType}})
+	add("/v1/auth/exchange", method{fiber.MethodPost, 30, verify, handlers.Exchange, json})
+	add("/v1/auth/me", method{fiber.MethodGet, 30, verify, handlers.Me, session})
+	add("/v1/auth/logout", method{fiber.MethodPost, 30, register, handlers.Logout, session})
 }
 
 func rateLimited(c fiber.Ctx) error {

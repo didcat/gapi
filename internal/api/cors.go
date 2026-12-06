@@ -49,7 +49,12 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 		return allow(c)
 	}
 
-	preflight := preflightHandler(reads, cfg.AllowHeaders, func(c fiber.Ctx, withHeaders bool) error {
+	headers := make(map[string][]string, len(reads))
+	for _, method := range reads {
+		headers[method] = cfg.AllowHeaders
+	}
+
+	preflight := preflightHandler(headers, func(c fiber.Ctx, _ string, withHeaders bool) error {
 		if withHeaders {
 			return allowHeaders(c)
 		}
@@ -60,7 +65,7 @@ func corsHandlers(reads []string) (fiber.Handler, fiber.Handler) {
 	return access, preflight
 }
 
-func preflightHandler(methods, allowed []string, reply func(fiber.Ctx, bool) error) fiber.Handler {
+func preflightHandler(methods map[string][]string, reply func(fiber.Ctx, string, bool) error) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		h := c.GetReqHeaders()
 		requested := h[fiber.HeaderAccessControlRequestMethod]
@@ -74,11 +79,12 @@ func preflightHandler(methods, allowed []string, reply func(fiber.Ctx, bool) err
 			return response.Error(c, fiber.StatusBadRequest, "invalid_preflight", "Preflight requires one method and origin.")
 		}
 
-		if !slices.Contains(methods, requested[0]) || !allowedHeaders(headers, allowed) {
+		allowed, ok := methods[requested[0]]
+		if !ok || !allowedHeaders(headers, allowed) {
 			return response.Error(c, fiber.StatusForbidden, "preflight_denied", "Requested method or headers are not allowed.")
 		}
 
-		return reply(c, len(headers) > 0)
+		return reply(c, requested[0], len(headers) > 0)
 	}
 }
 

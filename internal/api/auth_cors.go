@@ -12,7 +12,7 @@ import (
 
 type approvedOrigin struct{}
 
-func authCORS(method string, approved func(context.Context, string) (bool, error), headers ...string) (fiber.Handler, fiber.Handler) {
+func authCORS(headers map[string][]string, approved func(context.Context, string) (bool, error)) (fiber.Handler, fiber.Handler) {
 	access := func(c fiber.Ctx) error {
 		c.Vary(fiber.HeaderOrigin)
 
@@ -54,7 +54,7 @@ func authCORS(method string, approved func(context.Context, string) (bool, error
 		return c.Next()
 	}
 
-	preflight := preflightHandler([]string{method}, headers, func(c fiber.Ctx, withHeaders bool) error {
+	preflight := preflightHandler(headers, func(c fiber.Ctx, method string, withHeaders bool) error {
 		origin, ok := c.Locals(approvedOrigin{}).(string)
 		if !ok {
 			return response.Error(c, fiber.StatusForbidden, "origin_denied", "Origin is not allowed.")
@@ -64,15 +64,11 @@ func authCORS(method string, approved func(context.Context, string) (bool, error
 		c.Set(fiber.HeaderAccessControlAllowMethods, method)
 
 		if withHeaders {
-			c.Set(fiber.HeaderAccessControlAllowHeaders, strings.Join(headers, ", "))
+			c.Set(fiber.HeaderAccessControlAllowHeaders, strings.Join(headers[method], ", "))
 		}
 
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
-	return access, func(c fiber.Ctx) error {
-		c.Set(fiber.HeaderAllow, method+", OPTIONS")
-
-		return preflight(c)
-	}
+	return access, preflight
 }

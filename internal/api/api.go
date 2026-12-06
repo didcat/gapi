@@ -12,16 +12,21 @@ import (
 
 func Routes(ping func(context.Context) error, verify apikey.Verifier, auth *Auth) func(*fiber.App) {
 	return func(app *fiber.App) {
-		authAccess := func(method string, headers ...string) (fiber.Handler, fiber.Handler) {
-			return authCORS(method, auth.store.AllowsOrigin, headers...)
+		authAccess := func(headers map[string][]string) (fiber.Handler, fiber.Handler) {
+			return authCORS(headers, auth.store.AllowsOrigin)
 		}
 
 		require := func(scope string) fiber.Handler {
 			return requireScope(verify, scope)
 		}
 
-		router.Auth(app, authAccess, require, auth.register, auth.verify, auth.exchange,
-			withSessionToken(auth.me), withSessionToken(auth.logout))
+		router.Auth(app, authAccess, require, router.AuthHandlers{
+			Register: auth.register,
+			Verify:   auth.verify,
+			Exchange: auth.exchange,
+			Me:       withSessionToken(auth.me),
+			Logout:   withSessionToken(auth.logout),
+		})
 
 		reads := []string{fiber.MethodGet, fiber.MethodHead}
 		access, preflight := corsHandlers(reads)
