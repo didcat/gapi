@@ -35,11 +35,11 @@ On a fresh checkout, copy the example and edit the URLs for your instance. [Exam
 cp .env.example .env
 ```
 
-| Setting | Used by | Value |
-| --- | --- | --- |
-| `DATABASE_URL` | `make run` | Required `postgres://` or `postgresql://` URL for the application primary. The URL accepts pgx pool settings such as `pool_max_conns`. |
-| `PORT` | `make run` | Listener port from 1 to 65535. Defaults to 8080. |
-| `GAPI_TEST_DATABASE_URL` | `make integration` | URL for a separate disposable database. |
+| Setting                  | Used by            | Value                                                                                                                                  |
+| ------------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | `make run`         | Required `postgres://` or `postgresql://` URL for the application primary. The URL accepts pgx pool settings such as `pool_max_conns`. |
+| `PORT`                   | `make run`         | Listener port from 1 to 65535. Defaults to 8080.                                                                                       |
+| `GAPI_TEST_DATABASE_URL` | `make integration` | URL for a separate disposable database.                                                                                                |
 
 Put `PORT` and `DATABASE_URL` in the production section of `.env` and the test URL in the testing section. Single-quote the URLs. Settings exported in the shell take precedence.
 
@@ -63,14 +63,14 @@ SIGINT and SIGTERM allow active HTTP requests up to ten seconds to finish.
 
 ## Build and test
 
-| Command | What it does |
-| --- | --- |
-| `make` or `make build` | Build `bin/gapi`. |
-| `make test` | Run the Go unit tests. |
-| `make check` | Run the unit tests, race detector, vet and vulnerability scan. Requires `govulncheck` on `PATH`. |
-| `make integration` | Run the tagged integration suite against `GAPI_TEST_DATABASE_URL`. |
-| `sh tests/compose.sh` | Start a disposable Compose project and check readiness, outage behavior, persistence and revocation across restarts. |
-| `make clean` | Remove the built binary. |
+| Command                | What it does                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `make` or `make build` | Build `bin/gapi`.                                                                                                    |
+| `make test`            | Run the Go unit tests.                                                                                               |
+| `make check`           | Run the unit tests, race detector, vet and vulnerability scan. Requires `govulncheck` on `PATH`.                     |
+| `make integration`     | Run the tagged integration suite against `GAPI_TEST_DATABASE_URL`.                                                   |
+| `sh tests/compose.sh`  | Start a disposable Compose project and check readiness, outage behavior, persistence and revocation across restarts. |
+| `make clean`           | Remove the built binary.                                                                                             |
 
 You can supply the integration database URL on the command line.
 

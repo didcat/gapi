@@ -24,21 +24,23 @@ Use `HEAD` on either path to run the same checks and receive the status and head
 Use the HTTP status and `error.code` to identify the failure. For example, a revoked key on a GET request returns HTTP 401 with this body.
 
 ```json
-{"error":{"code":"unauthorized","message":"A valid API key is required."}}
+{
+  "error": { "code": "unauthorized", "message": "A valid API key is required." }
+}
 ```
 
-| HTTP | Error code | When it occurs |
-| --- | --- | --- |
-| 400 | `invalid_request` | The probe received a query string or body. GET and HEAD check the key before validating the request. |
-| 400 | `invalid_preflight` | A browser preflight omitted its origin or requested method, or repeated the requested method. |
-| 401 | `unauthorized` | The key header is missing, empty or repeated, or the key is unknown or revoked. |
-| 403 | `insufficient_scope` | The active key lacks `metrics:read`. |
-| 403 | `origin_denied` | The request supplied a disallowed origin or multiple origins. |
-| 403 | `preflight_denied` | The browser requested a disallowed method or header. |
-| 404 | `not_found` | The requested path is unknown. |
-| 405 | `method_not_allowed` | A recognized HTTP method such as POST was used on a probe. The `Allow` header lists `GET, HEAD, OPTIONS`. |
-| 503 | `service_unavailable` | gapi could not verify the key against PostgreSQL. Either probe can return this error. |
-| 503 | `not_ready` | Key verification succeeded, but the readiness ping failed. |
+| HTTP | Error code            | When it occurs                                                                                            |
+| ---- | --------------------- | --------------------------------------------------------------------------------------------------------- |
+| 400  | `invalid_request`     | The probe received a query string or body. GET and HEAD check the key before validating the request.      |
+| 400  | `invalid_preflight`   | A browser preflight omitted its origin or requested method, or repeated the requested method.             |
+| 401  | `unauthorized`        | The key header is missing, empty or repeated, or the key is unknown or revoked.                           |
+| 403  | `insufficient_scope`  | The active key lacks `metrics:read`.                                                                      |
+| 403  | `origin_denied`       | The request supplied a disallowed origin or multiple origins.                                             |
+| 403  | `preflight_denied`    | The browser requested a disallowed method or header.                                                      |
+| 404  | `not_found`           | The requested path is unknown.                                                                            |
+| 405  | `method_not_allowed`  | A recognized HTTP method such as POST was used on a probe. The `Allow` header lists `GET, HEAD, OPTIONS`. |
+| 503  | `service_unavailable` | gapi could not verify the key against PostgreSQL. Either probe can return this error.                     |
+| 503  | `not_ready`           | Key verification succeeded, but the readiness ping failed.                                                |
 
 Unrecognized HTTP methods return 501 before routing.
 

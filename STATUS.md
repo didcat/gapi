@@ -1,6 +1,6 @@
 # Public documentation
 
-The guide under `docs/` covers setup, HTTP routes, SQL key management and verification. The documented Compose startup, both probes, preflight, issuance and revocation passed in a disposable project. Guide links and `make check` passed. Next, shorten the public README to an overview, a two-command Compose quickstart and a guide link.
+The public README introduces gapi and includes a two-command Compose quickstart. The [full guide](docs/README.md) covers setup, routes, SQL key management and testing. Documentation links resolve, and both routes and all ten JSON error codes match the implementation. The quickstart, probe calls, key issuance and revocation passed in a disposable Compose project. `make check` passed.
 
 # Scoped API keys
 
