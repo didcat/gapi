@@ -6,6 +6,8 @@ The public registration route sends a localized verification link for both new a
 
 The PostgreSQL callback allowlist starts empty. Approve the receiving application's HTTPS callback on did.cat or a literal subdomain. The [registration guide](docs/registration.md) documents setup, expiry, browser behavior, rate limits and the complete HTTP contract.
 
+The API entry point mounts one file per routing module in `internal/api/router`. The auth module owns registration, verification and exchange routes. The probe module owns health and readiness. Verification emails use the path declared by the auth module.
+
 ## Validation
 
 - `make check` passed unit tests, race tests, vet and govulncheck. The scanner found zero reachable vulnerabilities and eleven advisories in required modules.

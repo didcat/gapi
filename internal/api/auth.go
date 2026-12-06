@@ -8,15 +8,13 @@ import (
 	"time"
 
 	"did.cat/gapi/internal/api/response"
+	"did.cat/gapi/internal/api/router"
 	"did.cat/gapi/internal/config"
 	"did.cat/gapi/internal/email"
 	"did.cat/gapi/internal/registration"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/middleware/limiter"
 )
-
-const verifyPath = "/v1/auth/verify"
 
 type Auth struct {
 	store  *registration.Store
@@ -32,35 +30,6 @@ func NewAuth(cfg config.Auth, store *registration.Store, send func(context.Conte
 	}
 
 	return &Auth{store: store, send: send, origin: cfg.Origin, locale: cfg.DefaultLocale, ttl: cfg.VerificationTTL}
-}
-
-func (a *Auth) routes(app *fiber.App) {
-	add := func(method, path string, max int, handler fiber.Handler) {
-		access, preflight := authCORS(method, a.store.AllowsOrigin)
-		limit := limiter.New(limiter.Config{
-			Max:          max,
-			Expiration:   time.Minute,
-			LimitReached: rateLimited,
-		})
-
-		app.Add([]string{method}, path, access, limit, handler)
-		app.Options(path, access, preflight)
-		app.All(path, func(c fiber.Ctx) error {
-			c.Set(fiber.HeaderAllow, method+", OPTIONS")
-
-			return response.Error(c, fiber.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed.")
-		})
-	}
-
-	add(fiber.MethodPost, "/v1/auth/register", 10, a.register)
-	add(fiber.MethodGet, verifyPath, 30, a.verify)
-	add(fiber.MethodPost, "/v1/auth/exchange", 30, a.exchange)
-}
-
-func rateLimited(c fiber.Ctx) error {
-	c.Set(fiber.HeaderAccessControlExposeHeaders, fiber.HeaderRetryAfter)
-
-	return response.Error(c, fiber.StatusTooManyRequests, "rate_limited", "Too many requests. Try again later.")
 }
 
 func (a *Auth) register(c fiber.Ctx) error {
@@ -96,7 +65,7 @@ func (a *Auth) register(c fiber.Ctx) error {
 		return authError(c, err)
 	}
 
-	msg, err := email.Registration(req.Locale, a.origin+verifyPath+"?token="+url.QueryEscape(token), a.ttl)
+	msg, err := email.Registration(req.Locale, a.origin+router.VerifyEmailPath+"?token="+url.QueryEscape(token), a.ttl)
 	if err == nil {
 		err = a.send(ctx, address, msg)
 	}
