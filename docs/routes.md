@@ -1,5 +1,9 @@
 # HTTP routes
 
+## Public authentication
+
+Request a verification email with `POST /v1/auth/register`, redeem its link with `GET /v1/auth/verify`, then exchange the callback token with `POST /v1/auth/exchange`. These routes are public. [Schemas, redirect approvals and errors](registration.md)
+
 ## Health and readiness
 
 | Probe            | Authorized response                 |
@@ -21,7 +25,7 @@ Use `HEAD` on either path to run the same checks and receive the status and head
 
 ## Errors
 
-Use the HTTP status and `error.code` to identify the failure. For example, a revoked key on a GET request returns HTTP 401 with this body.
+For probes, use the HTTP status and `error.code` to identify the failure. For example, a revoked key on a GET request returns HTTP 401 with this body.
 
 ```json
 {
@@ -46,7 +50,7 @@ Unrecognized HTTP methods return 501 before routing.
 
 ## Browser access
 
-gapi accepts origins on HTTPS subdomains of `did.cat` on port 443, such as `https://app.did.cat`. The apex origin `https://did.cat` is outside that policy. Clients such as curl may omit `Origin`.
+The probes accept origins on HTTPS subdomains of `did.cat` on port 443, such as `https://app.did.cat`. The apex origin `https://did.cat` is outside that policy. Clients such as curl may omit `Origin`.
 
 Browsers can send an unauthenticated `OPTIONS` preflight to either probe. Supply the origin, one requested method (`GET` or `HEAD`), and any requested header names (`Content-Type` or `X-API-Key`). A successful preflight returns 204 and echoes the allowed origin. The subsequent read still requires the key. Plain `OPTIONS` also returns 204 with `Allow: GET, HEAD, OPTIONS`.
 

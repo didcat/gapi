@@ -1,0 +1,108 @@
+# Passwordless registration and sign-in
+
+New and returning users follow the same public flow. A successful registration request sends an email. The first successful visit to its verification link creates the verified user. Subsequent visits using fresh links create sessions for the same user.
+
+## Request a link
+
+Send `POST /v1/auth/register` with `Content-Type: application/json`.
+
+```json
+{
+  "email": "reader@example.org",
+  "redirect_url": "https://did.cat/registration/news/accept?lang=ca",
+  "locale": "ca"
+}
+```
+
+Supply a single plain ASCII email address and an approved absolute callback URL. gapi lowercases the email. Optional `locale` selects English (`en`), Portuguese (`pt`) or Catalan (`ca`). Omit it to use the configured default. Both POST routes accept one uncompressed JSON object of at most 8 KiB. Omit query parameters and unknown fields.
+
+The response is `202 {"data":{"status":"accepted"}}` for both new and existing addresses when Resend accepts the email. Each request stores its own verification hash, expiration and validated callback. A delivery failure returns 503. gapi attempts to discard that request, and the user can request another link immediately within the rate limit.
+
+## Verify and exchange
+
+1. The recipient opens `GET /v1/auth/verify?token=<verification-token>` on the configured gapi origin. The link accepts exactly one token and no body. The caller cannot supply another callback.
+2. gapi locks the request, checks expiry and revalidates its stored callback against current approval rules. In one transaction it creates or reuses the verified user, creates a session and consumes the request. Only one concurrent redemption succeeds.
+3. gapi returns an empty `303 See Other` with the approved URL in `Location`, retaining existing query parameters and adding `token=<exchange-token>`. The response sets `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+4. The receiving app reads that query parameter and sends `POST /v1/auth/exchange` with `Content-Type: application/json` and body `{"token":"<exchange-token>"}`. One exchange can succeed before both the exchange and session expire. The response is HTTP 200.
+
+```json
+{
+  "data": {
+    "user": {
+      "id": 42,
+      "email": "reader@example.org",
+      "verified_at": "2026-12-05T15:00:00Z"
+    },
+    "token": "<session-token>",
+    "expires_at": "2026-12-06T15:00:00Z"
+  }
+}
+```
+
+`data.token` is the session credential for the returned user. Keep it private. The API generates each credential from 32 cryptographically random bytes and stores SHA-256 hashes. The session lifetime starts at verification. If an exchange token expires, has been used or its successful response is lost, request a fresh email link.
+
+On the callback, exchange promptly and remove the token from the address bar before loading other resources. Return `Referrer-Policy: no-referrer` and `Cache-Control: no-store` on the callback page. Exclude query strings, redirect locations and credential-bearing bodies from access logs, tracing and analytics on both applications and their proxies. A mail scanner that follows GET links can consume a verification link before the recipient opens it.
+
+## Configure delivery and lifetimes
+
+Set these in the environment or the repository's untracked `.env`. Restart gapi after changes. [Database and startup settings](README.md#run-with-your-own-postgresql-instance)
+
+| Variable | Value |
+| --- | --- |
+| `ORIGIN` | Required for sending. Public origin serving gapi, for example `https://gapi.did.cat`. Use HTTPS or HTTP loopback for local development. |
+| `RESEND_KEY` | Required for sending. A Resend API key authorized to send from the configured domain. |
+| `MAIL_SENDER` | Required for sending. A single verified-domain mailbox, optionally formatted as `didcat <no-reply@did.cat>`. |
+| `MAIL_DEFAULT_LOCALE` | `en` (default), `pt` or `ca`. |
+| `VERIFICATION_TTL` | Email link lifetime. Default `15m`, range `1s` to `24h`. |
+| `EXCHANGE_TTL` | Callback token lifetime. Default `1m`, range `1s` to `5m`. |
+| `SESSION_TTL` | Session lifetime. Default `24h`, range `1s` to `2160h` (90 days). |
+
+Disable click tracking on the Resend sending domain so the delivered link goes directly to gapi. gapi sends both HTML and plain text. Registration has an eight-second deadline for issuance and delivery. Verification, exchange and database-backed browser origin checks each have a two-second deadline. [Resend tracking settings](https://resend.com/blog/open-and-click-tracking)
+
+## Approve callbacks
+
+The allowlist starts empty. On the writable primary, insert a pattern for a callback operated by the receiving app. In Compose, open psql with `docker compose exec db psql -U gapi -d gapi`.
+
+```sql
+INSERT INTO registration_redirects (pattern)
+VALUES ('https://did.cat/registration/*/accept')
+ON CONFLICT DO NOTHING;
+```
+
+Patterns require HTTPS and the exact `did.cat` hostname or a named subdomain. Hostnames compare case-insensitively. Match ports exactly, including whether the URL spells out `:443`. Match paths case-sensitively. A single `*` matches zero or more characters within one segment. For example, `https://did.cat/*` matches `/` and `/welcome`. A final `/**` also matches nested paths. Only approve paths that can safely receive a credential and keep it on the intended destination.
+
+Use ASCII letters, digits, `.`, `_`, `~` or `-` within path segments. URLs with userinfo, fragments, encoded paths, backslashes, repeated slashes or dot segments are rejected. Keep patterns free of query parameters. A callback may carry unique query keys using the same unreserved characters. The name `token` is reserved regardless of case.
+
+To revoke this approval, remove its row. Outstanding links still require a matching pattern when opened.
+
+```sql
+DELETE FROM registration_redirects
+WHERE pattern = 'https://did.cat/registration/*/accept';
+```
+
+Expiry is enforced during redemption. Operators can periodically remove expired requests and sessions, including sessions whose exchange window closed before use.
+
+```sql
+DELETE FROM registration_requests WHERE expires_at <= now();
+DELETE FROM sessions
+WHERE expires_at <= now() OR exchange_expires_at <= now();
+```
+
+## Browser access and errors
+
+Auth routes accept requests without `Origin`, HTTPS subdomains of `did.cat` on port 443, and browser origins represented by a valid callback pattern. Browser origins use effective ports, so explicit and implicit HTTPS port 443 are equivalent for CORS. A browser preflight uses `OPTIONS` with the route's method and optionally `Content-Type`. A successful preflight returns 204. Use credential-free CORS requests.
+
+Limits are independent per route, TCP peer IP and gapi instance. Each one-minute window allows 10 registration POSTs, 30 verification GETs and 30 exchange POSTs. A reverse proxy shares its peer-IP quota across the clients it forwards. Forwarded client-IP headers do not affect the limits.
+
+Errors use `{"error":{"code":"…","message":"…"}}`.
+
+| HTTP | Code | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_request` | Invalid body, fields, locale, query or email. |
+| 400 | `invalid_redirect` | The callback is malformed, unapproved or its approval was removed. |
+| 400 | `invalid_token` | The verification or exchange token is unknown, expired or spent. |
+| 400 / 403 | `invalid_preflight` / `preflight_denied` | The preflight is incomplete or requests a disallowed method or header. |
+| 403 | `origin_denied` | The origin is malformed, repeated or unapproved. |
+| 405 | `method_not_allowed` | Use the method listed for this route. `HEAD` cannot redeem a link. |
+| 429 | `rate_limited` | Retry after the number of seconds in the `Retry-After` header. |
+| 503 | `service_unavailable` | Database, configuration or email delivery failure. Retry registration after service recovers. |

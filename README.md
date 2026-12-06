@@ -13,4 +13,4 @@ docker compose ps
 
 When `gapi` shows `healthy`, the API is ready at `http://127.0.0.1:8080`. To call a probe, issue a client key with the `metrics:read` scope.
 
-[Full guide](docs/README.md)
+Applications can register and sign in users with a single-use email link. [Passwordless registration](docs/registration.md) · [Full guide](docs/README.md)

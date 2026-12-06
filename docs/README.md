@@ -1,6 +1,6 @@
 # gapi guide
 
-Run gapi with Docker Compose or connect it to your own PostgreSQL instance. To call the API, see the [route reference](routes.md) and [API key guide](api-keys.md).
+Run gapi with Docker Compose or connect it to your own PostgreSQL instance. Applications can register users by email. Monitoring clients use scoped API keys. [Passwordless registration](registration.md) · [Route reference](routes.md) · [API key guide](api-keys.md)
 
 ## Run with Docker Compose
 
@@ -40,6 +40,8 @@ cp .env.example .env
 | `DATABASE_URL`           | `make run`         | Required `postgres://` or `postgresql://` URL for the application primary. The URL accepts pgx pool settings such as `pool_max_conns`. |
 | `PORT`                   | `make run`         | Listener port from 1 to 65535. Defaults to 8080.                                                                                       |
 | `GAPI_TEST_DATABASE_URL` | `make integration` | URL for a separate disposable database.                                                                                                |
+
+For registration, also set the public API origin and Resend delivery settings. [Email configuration](registration.md#configure-delivery-and-lifetimes)
 
 Put `PORT` and `DATABASE_URL` in the production section of `.env` and the test URL in the testing section. Single-quote the URLs. Settings exported in the shell take precedence.
 

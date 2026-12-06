@@ -1,15 +1,19 @@
-# Passwordless registration
+# Passwordless registration and sign-in
 
-Active. Previous work passed human validation.
+Implemented and awaiting human acceptance. Earlier work passed human validation.
 
-Completion requires public registration with no user row until a valid email link is redeemed, a PostgreSQL redirect allowlist checked at issuance and redemption, an atomic single-use session exchange, rate limits, and reusable Resend delivery in English, Portuguese and Catalan.
+The public registration route sends a localized verification link for both new and returning users. The first successful verification creates the user. Each verification atomically opens a session, consumes the link and redirects to its stored, revalidated callback. The receiving app exchanges a one-time token for the verified user and an expiring session credential. All three credentials are stored as hashes.
 
-## Implementation and commit plan
+The PostgreSQL callback allowlist starts empty. Approve the receiving application's HTTPS callback on did.cat or a literal subdomain. The [registration guide](docs/registration.md) documents setup, expiry, browser behavior, rate limits and the complete HTTP contract.
 
-1. Done. Redirect parsing and path glob tests pass, including rejection of wildcard hosts, ambiguous paths and external domains.
-2. Done. Reusable HTML and plain-text mail, all three locales and mocked Resend delivery pass race tests and vet.
-3. Done. Verification, verified users and session exchange pass expiry, rollback and concurrent redemption tests against disposable PostgreSQL 18.
-4. Done. Public routes issue mail, redirect on verification and exchange credentials. Peer rate limits, browser-readable throttling, input rejection and failure responses pass HTTP tests.
-5. The complete flow passes against PostgreSQL and a captured sender, including delivery failure, retry, HEAD, replay, and sign-in for existing users. Finish the operator and client guide.
+## Validation
 
-Registration doubles as sign-in for verified users. Browser auth accepts approved callback origins. The HTTPS redirect allowlist starts empty and is limited to did.cat and explicit subdomains. Registration links are built from the configured API origin. Only hashes of verification, exchange and session credentials are stored.
+- `make check` passed unit tests, race tests, vet and govulncheck. The scanner found zero reachable vulnerabilities and eleven advisories in required modules.
+- `make integration` and the full race-enabled integration suite passed on disposable PostgreSQL 18. Tests exercised failure and retry, rollback, allowlist revocation, concurrent redemption, expiry and a complete HTTP exchange with a captured email.
+- The disposable Compose build, readiness, outage, restart and revocation checks passed. Documentation links and anchors resolve.
+
+## Human acceptance
+
+Send a live Resend email to a controlled inbox with click tracking disabled on the sending domain. Verify the direct API link and exchange it at an approved callback. A mail scanner that follows GET links can redeem them. Rate limits apply per peer IP and process, so clients behind a reverse proxy share its quota.
+
+After acceptance, continue with the next assigned feature.
