@@ -43,6 +43,24 @@ The response is `202 {"data":{"status":"accepted"}}` for both new and existing a
 
 On the callback, exchange promptly and remove the token from the address bar before loading other resources. Return `Referrer-Policy: no-referrer` and `Cache-Control: no-store` on the callback page. Exclude query strings, redirect locations and credential-bearing bodies from access logs, tracing and analytics on both applications and their proxies. A mail scanner that follows GET links can consume a verification link before the recipient opens it.
 
+## Read the current user
+
+Send `GET /v1/auth/me` from the application backend with both headers below. Use the session credential returned in `data.token` by the exchange. Omit the query string and body.
+
+```http
+GET /v1/auth/me HTTP/1.1
+X-API-Key: <application-key-with-auth:verify>
+Authorization: Bearer <session-token>
+```
+
+An active session returns HTTP 200 with `Cache-Control: no-store` and the user's current data.
+
+```json
+{"data":{"id":42,"email":"reader@example.org","verified_at":"2026-12-05T15:00:00Z"}}
+```
+
+The session can be used again until its original expiry. A missing, invalid or expired session returns 401 `unauthorized` with a Bearer challenge.
+
 ## Configure delivery and lifetimes
 
 Set these in the environment or the repository's untracked `.env`. Restart gapi after changes. [Database and startup settings](README.md#run-with-your-own-postgresql-instance)
@@ -90,11 +108,11 @@ WHERE expires_at <= now() OR exchange_expires_at <= now();
 
 ## Browser access and errors
 
-Auth routes accept requests without `Origin`, HTTPS subdomains of `did.cat` on port 443, and browser origins represented by a valid callback pattern. Browser origins use effective ports, so explicit and implicit HTTPS port 443 are equivalent for CORS. A browser preflight uses `OPTIONS` with the route's method and optionally `Content-Type`. POST preflights can also request the `X-API-Key` header. Preflights require no key and return 204 on success.
+Auth routes accept requests without `Origin`, HTTPS subdomains of `did.cat` on port 443, and browser origins represented by a valid callback pattern. Browser origins use effective ports, so explicit and implicit HTTPS port 443 are equivalent for CORS. A browser preflight uses `OPTIONS` with the route's method. Both POST routes accept `Content-Type` and `X-API-Key` in preflight. The email link accepts `Content-Type`. The current-user route accepts `Authorization` and `X-API-Key`. Preflights require no key and return 204 on success.
 
-Limits are independent per route, TCP peer IP and gapi instance. Each one-minute window allows 10 registration POSTs, 30 verification GETs and 30 exchange POSTs. A reverse proxy shares its peer-IP quota across the clients it forwards. Forwarded client-IP headers do not affect the limits.
+Limits are independent per route, TCP peer IP and gapi instance. Each one-minute window allows 10 registration POSTs, 30 verification GETs, 30 exchange POSTs and 30 current-user GETs. A reverse proxy shares its peer-IP quota across the clients it forwards. Forwarded client-IP headers do not affect the limits.
 
-Errors use `{"error":{"code":"…","message":"…"}}`. On either POST, a missing, repeated, invalid or revoked API key returns 401 `unauthorized`. A key missing the required scope returns 403 `insufficient_scope`. A denied exchange leaves its token available until expiry.
+Errors use `{"error":{"code":"…","message":"…"}}`. On a route protected by an API key, a missing, repeated, invalid or revoked API key returns 401 `unauthorized`. A key missing the required scope returns 403 `insufficient_scope`. A denied exchange leaves its token available until expiry.
 
 | HTTP      | Code                                     | Meaning                                                                                       |
 | --------- | ---------------------------------------- | --------------------------------------------------------------------------------------------- |

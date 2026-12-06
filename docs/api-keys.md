@@ -1,6 +1,6 @@
 # API keys
 
-Operators issue and revoke keys through SQL on the writable PostgreSQL primary. Clients send the full key in a single `X-API-Key` header. Probes require `metrics:read`. The registration POST requires `auth:register`, and session exchange requires `auth:verify`. [Route reference](routes.md)
+Operators issue and revoke keys through SQL on the writable PostgreSQL primary. Clients send the full key in a single `X-API-Key` header. Probes require `metrics:read`. The registration POST requires `auth:register`, and both session exchange and current-user lookup require `auth:verify`. [Route reference](routes.md)
 
 ## Issue a key
 
@@ -22,7 +22,7 @@ Keys follow `did:<cat-name>:<purpose>:<unique-id>`. PostgreSQL picks a random ca
 
 ## Registered scopes
 
-An application backend that requests email links and exchanges session tokens can use a key with both auth scopes. The email verification GET uses the emailed token. Existing keys keep their assigned scopes when the migration runs.
+An application backend that requests email links, exchanges session tokens and reads the signed-in user can use a key with both auth scopes. The email verification GET uses the emailed token. Existing keys keep their assigned scopes when the migration runs.
 
 ```sql
 SELECT * FROM issue_api_key('auth-client', ARRAY['auth:register', 'auth:verify']);
