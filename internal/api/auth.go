@@ -13,24 +13,26 @@ import (
 	"did.cat/gapi/internal/config"
 	"did.cat/gapi/internal/email"
 	"did.cat/gapi/internal/registration"
+	"did.cat/gapi/internal/storage"
 
 	"github.com/gofiber/fiber/v3"
 )
 
 type Auth struct {
-	store  *registration.Store
-	send   func(context.Context, string, email.Message) error
-	origin string
-	locale string
-	ttl    time.Duration
+	store    *registration.Store
+	pictures *storage.Client
+	send     func(context.Context, string, email.Message) error
+	origin   string
+	locale   string
+	ttl      time.Duration
 }
 
-func NewAuth(cfg config.Auth, store *registration.Store, send func(context.Context, string, email.Message) error) *Auth {
+func NewAuth(cfg config.Auth, store *registration.Store, send func(context.Context, string, email.Message) error, pictures *storage.Client) *Auth {
 	if cfg.ResendKey == "" || cfg.Sender == "" || cfg.Origin == "" {
 		send = nil
 	}
 
-	return &Auth{store: store, send: send, origin: cfg.Origin, locale: cfg.DefaultLocale, ttl: cfg.VerificationTTL}
+	return &Auth{store: store, pictures: pictures, send: send, origin: cfg.Origin, locale: cfg.DefaultLocale, ttl: cfg.VerificationTTL}
 }
 
 func (a *Auth) register(c fiber.Ctx) error {

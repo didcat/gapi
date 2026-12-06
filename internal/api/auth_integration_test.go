@@ -136,7 +136,7 @@ func TestScopedRegistrationFlow(t *testing.T) {
 	}
 
 	store := registration.NewStore(pool, cfg.VerificationTTL, cfg.ExchangeTTL, cfg.SessionTTL)
-	routes := Routes(pool.Ping, apikey.NewVerifier(pool), NewAuth(cfg, store, send))
+	routes := Routes(pool.Ping, apikey.NewVerifier(pool), NewAuth(cfg, store, send, nil))
 	run, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(run, ln, time.Second, routes) }()

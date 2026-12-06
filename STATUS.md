@@ -2,7 +2,7 @@
 
 Active. Implement multipart `PATCH /v1/auth/me` for username, display name, bio and an uploaded picture. Require `auth:register` and the current bearer. Omission preserves values, empty optional fields clear them, and the response returns the updated user. Store validated images in the configured S3-compatible bucket and persist a stable public URL.
 
-1. S3 settings load through Make and Compose. The supplied environment passes configuration validation. Add and wire signed object operations next.
+1. Done. Signed uploads, public readback and deletion passed against a disposable S3-compatible bucket. The client is wired into gapi.
 2. Add managed picture keys and atomic, session-bound partial updates in PostgreSQL. Verify concurrent edits and constraint errors.
 3. Parse bounded multipart bodies and validate text and images. Mount GET and PATCH together with method-specific scopes and browser preflight.
 4. Test the full HTTP update, replacement, removal and failure paths. Document setup and semantics, then run the Go and database gates.

@@ -16,6 +16,7 @@ import (
 	"did.cat/gapi/internal/postgres"
 	"did.cat/gapi/internal/registration"
 	"did.cat/gapi/internal/server"
+	"did.cat/gapi/internal/storage"
 )
 
 func main() {
@@ -50,7 +51,7 @@ func run(ctx context.Context) error {
 
 	store := registration.NewStore(pool, cfg.Auth.VerificationTTL, cfg.Auth.ExchangeTTL, cfg.Auth.SessionTTL)
 	sender := email.NewSender(cfg.Auth.ResendKey, cfg.Auth.Sender)
-	auth := api.NewAuth(cfg.Auth, store, sender.Send)
+	auth := api.NewAuth(cfg.Auth, store, sender.Send, storage.New(cfg.Storage))
 
 	return server.Listen(ctx, cfg.Address, api.Routes(pool.Ping, apikey.NewVerifier(pool), auth))
 }
