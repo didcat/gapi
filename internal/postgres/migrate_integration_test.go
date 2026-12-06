@@ -81,6 +81,34 @@ func TestConcurrentMigrations(t *testing.T) {
 	}
 }
 
+func TestOptionalProfilePictureMigration(t *testing.T) {
+	pool := testSchema(t)
+	ctx := t.Context()
+
+	if err := migrate(ctx, pool, migrationsThrough(t, "0005_auth_scopes.sql")); err != nil {
+		t.Fatal(err)
+	}
+
+	const insert = "INSERT INTO users (email) VALUES ($1)"
+	if _, err := pool.Exec(ctx, insert, "existing@example.org"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := pool.Exec(ctx, insert, "new@example.org"); err != nil {
+		t.Fatal(err)
+	}
+
+	var count int
+	err := pool.QueryRow(ctx, "SELECT count(*) FROM users WHERE profile_picture_url IS NULL").Scan(&count)
+	if err != nil || count != 2 {
+		t.Fatalf("expected both users to have no profile picture, got %d: %v", count, err)
+	}
+}
+
 func TestFailedMigrationRetriesAtomically(t *testing.T) {
 	pool := testSchema(t)
 	ctx := t.Context()

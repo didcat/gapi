@@ -1,5 +1,24 @@
 # HTTP routes
 
+## Authentication
+
+Supply the application key in a single `X-API-Key` header. Routes using a session bearer also require `Authorization: Bearer <session-token>`.
+
+| Route                    | Application scope | Purpose                                              |
+| ------------------------ | ----------------- | ---------------------------------------------------- |
+| `POST /v1/auth/register` | `auth:register`   | Request an email link.                               |
+| `GET /v1/auth/verify`    | Email token only  | Redeem the direct link and redirect to the callback. |
+| `POST /v1/auth/exchange` | `auth:verify`     | Exchange the callback token for a session.           |
+| `GET /v1/auth/me`        | `auth:verify`     | Read the bearer session's user.                      |
+| `PATCH /v1/auth/me`      | `auth:register`   | Edit the bearer session's profile using FormData.    |
+| `POST /v1/auth/logout`   | `auth:register`   | End the bearer session.                              |
+
+[Request and response schemas](registration.md) · [Profile fields and picture uploads](registration.md#edit-the-current-user)
+
+## Profile pictures
+
+Open the `profile_picture_url` returned by the profile API without application or session credentials. For a private bucket, gapi handles GET and HEAD on `/v1/profile-pictures/{user_id}/{filename}` and redirects to a five-minute signed URL for the current picture. Replacing or clearing a picture retires its old gapi link. [Picture storage](registration.md#picture-storage)
+
 ## Health and readiness
 
 | Probe            | Authorized response                 |
@@ -21,7 +40,7 @@ Use `HEAD` on either path to run the same checks and receive the status and head
 
 ## Errors
 
-Use the HTTP status and `error.code` to identify the failure. For example, a revoked key on a GET request returns HTTP 401 with this body.
+For probes, use the HTTP status and `error.code` to identify the failure. For example, a revoked key on a GET request returns HTTP 401 with this body.
 
 ```json
 {
@@ -46,7 +65,7 @@ Unrecognized HTTP methods return 501 before routing.
 
 ## Browser access
 
-gapi accepts origins on HTTPS subdomains of `did.cat` on port 443, such as `https://app.did.cat`. The apex origin `https://did.cat` is outside that policy. Clients such as curl may omit `Origin`.
+The probes accept origins on HTTPS subdomains of `did.cat` on port 443, such as `https://app.did.cat`. The apex origin `https://did.cat` is outside that policy. Clients such as curl may omit `Origin`.
 
 Browsers can send an unauthenticated `OPTIONS` preflight to either probe. Supply the origin, one requested method (`GET` or `HEAD`), and any requested header names (`Content-Type` or `X-API-Key`). A successful preflight returns 204 and echoes the allowed origin. The subsequent read still requires the key. Plain `OPTIONS` also returns 204 with `Allow: GET, HEAD, OPTIONS`.
 

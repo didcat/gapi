@@ -32,7 +32,7 @@ func verifyTestKey(_ context.Context, key, scope string) error {
 func probeClient(t *testing.T, ping func(context.Context) error) func(*http.Request) (*http.Response, string) {
 	t.Helper()
 
-	send := routeClient(t, Routes(ping, verifyTestKey))
+	send := routeClient(t, Routes(ping, verifyTestKey, &Auth{}))
 
 	return func(r *http.Request) (*http.Response, string) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -194,7 +194,7 @@ func TestReadinessUsesRequestContext(t *testing.T) {
 		}
 
 		return ctx.Err()
-	}, verifyTestKey)
+	}, verifyTestKey, &Auth{})
 
 	send := routeClient(t, func(app *fiber.App) {
 		app.Use(func(c fiber.Ctx) error {
@@ -219,7 +219,7 @@ func TestProbesAuthorizeBeforeValidation(t *testing.T) {
 		t.Error("unauthorized request reached the readiness check")
 
 		return nil
-	}, verifyTestKey))
+	}, verifyTestKey, &Auth{}))
 
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		for _, path := range []string{"/v1/health", "/v1/ready"} {

@@ -9,7 +9,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const MetricsRead = "metrics:read"
+const (
+	Header       = "X-API-Key"
+	MetricsRead  = "metrics:read"
+	AuthRegister = "auth:register"
+	AuthVerify   = "auth:verify"
+)
 
 var (
 	ErrInvalid = errors.New("invalid API key")
