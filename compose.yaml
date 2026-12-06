@@ -14,6 +14,12 @@ services:
       VERIFICATION_TTL: ${VERIFICATION_TTL:-}
       EXCHANGE_TTL: ${EXCHANGE_TTL:-}
       SESSION_TTL: ${SESSION_TTL:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
     volumes:
       - pgauth:/run/gapi:ro
     ports:

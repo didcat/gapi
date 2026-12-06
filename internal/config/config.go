@@ -14,6 +14,7 @@ type Config struct {
 	Address  string
 	Database *pgxpool.Config
 	Auth     Auth
+	Storage  Storage
 }
 
 func Load() (Config, error) {
@@ -54,7 +55,13 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	storage, err := loadStorage()
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
+		Storage:  storage,
 		Auth:     auth,
 		Address:  net.JoinHostPort("", strconv.FormatUint(n, 10)),
 		Database: db,
