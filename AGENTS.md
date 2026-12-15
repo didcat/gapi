@@ -14,7 +14,6 @@
 - Plan only the active feature, with concrete completion criteria and independently verifiable implementation slices. Record the dependency-ordered implementation and commit plan in STATUS.
 - Inspect existing implementations before introducing new ones. Reuse existing systems and dependencies.
 - Keep scope focused. Avoid speculative abstractions, unrelated refactors, dependency upgrades and infrastructure changes unless explicitly requested.
-- Record implemented features awaiting human validation in STATUS. Do not reimplement them.
 - Do not create additional trackers, roadmaps or release plans unpromptedly.
 
 ## Code style
@@ -44,7 +43,6 @@
   govulncheck ./...
   ```
 
-- Automated validation does not replace human acceptance or security review.
 - Keep tests focused and don't go on a spiral of creating thousands of very similar tests.
 
 ## Commits
@@ -68,8 +66,7 @@ Record:
 - Active feature, completion criteria, plan and progress.
 - Actual validation results and remaining checks.
 - Known issues, blockers, security concerns and technical decisions.
-- Features awaiting human validation.
-- Next concrete implementation steps after human validation.
+- Next concrete implementation steps
 
 Replace superseded notes rather than accumulating a chronology. Maintain a single STATUS writer when delegating. Do not create STEP logs or clutter STATUS with completed work and commit references. We are using `git` for a reason.
 

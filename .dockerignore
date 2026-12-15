@@ -4,3 +4,4 @@
 !cmd/**/*.go
 !internal/**/*.go
 !internal/postgres/migrations/*.sql
+!internal/email/layout.html

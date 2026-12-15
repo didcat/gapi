@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="{{.Language}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>{{.Title}}</title>
+</head>
+<body style="margin:0;padding:30px;background:#151315;font-family:sans-serif;color:#e8e8e8">
+  <div style="display:none">{{.Preheader}}</div>
+  <table role="presentation" width="600" style="max-width:100%;margin:0 auto;padding:40px;background:#1b181b;border:1px solid #242024">
+    <tr><td>
+      <table role="presentation" width="100%"><tr>
+        {{with .Author}}
+          {{if .Avatar}}<td width="52"><img src="{{.Avatar}}" width="40" height="40" alt="" style="border-radius:50%"></td>{{end}}
+          <td><small>{{.Label}}</small><br><strong>{{.Name}}</strong></td>
+        {{end}}
+        <td align="{{if .Author}}right{{else}}center{{end}}"><img src="https://static.did.cat/logo.png" width="50" height="44" alt="didcat"></td>
+      </tr></table>
+      <hr style="border:0;border-top:1px solid #242024;margin:32px 0">
+      {{range .Blocks}}
+        {{if eq .Kind "title"}}<h1 style="font-size:24px">{{.Text}}</h1>
+        {{else if eq .Kind "paragraph"}}<p>{{.Text}}</p>
+        {{else if eq .Kind "note"}}<p style="padding:6px 16px;background:#242024;border-left:3px solid #cc4477">{{.Text}}</p>
+        {{else if eq .Kind "sidenote"}}<p style="font-size:13px">{{.Text}}</p>
+        {{else if eq .Kind "code"}}<pre style="padding:12px;background:#242024;white-space:pre-wrap">{{.Text}}</pre>
+        {{else if eq .Kind "button"}}<p><a href="{{.URL}}" style="display:block;text-align:center;padding:14px 10px;font-weight:600;background:#cc4477;color:white;text-decoration:none">{{.Text}}</a></p>
+        {{else if eq .Kind "link"}}<a href="{{.URL}}" style="color:#cc4477">{{if .Text}}{{.Text}}{{else}}{{.URL}}{{end}}</a>
+        {{else if eq .Kind "image"}}<img src="{{.URL}}" alt="{{.Text}}" style="display:block;max-width:100%;height:auto">
+        {{else if eq .Kind "divider"}}<hr style="border:0;border-top:1px solid #242024;margin:32px 0">
+        {{else if eq .Kind "space"}}<div style="height:{{if .Size}}{{.Size}}{{else}}20{{end}}px">&#8203;</div>
+        {{end}}
+      {{end}}
+      <hr style="border:0;border-top:1px solid #242024;margin:32px 0">
+      <small>didcat · <a href="mailto:psst@did.cat" style="color:#cc4477">psst@did.cat</a></small>
+    </td></tr>
+  </table>
+</body>
+</html>
